@@ -1,0 +1,12 @@
+.aws-sam/
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.DS_Store
+*.egg-info/
+dist/
+build/
+tmp/
+preview_digest.html

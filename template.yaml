@@ -1,0 +1,254 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: Urbanism Bucuresti MVP - serverless collector, Bedrock enricher, and SES email notifier.
+
+Parameters:
+  SenderEmail:
+    Type: String
+    Default: alerte@danmarincu.com
+    Description: Verified SES sender email address (domain danmarincu.com is verified in eu-central-1).
+  DefaultRecipientEmail:
+    Type: String
+    Description: Fallback recipient email when the Subscribers table has no active rows (must be verified if SES is in sandbox).
+  ReplyToEmail:
+    Type: String
+    Default: ""
+    Description: Optional Reply-To email address for outgoing digests.
+  BedrockModelId:
+    Type: String
+    Default: eu.amazon.nova-lite-v1:0
+    Description: Amazon Bedrock inference profile ID in the deployment region.
+  BedrockEnabled:
+    Type: String
+    Default: "true"
+    AllowedValues:
+      - "true"
+      - "false"
+    Description: Enable AI extraction and summarization via Amazon Bedrock Converse API.
+  ScheduleExpression:
+    Type: String
+    Default: cron(30 8,16 * * ? *)
+    Description: EventBridge Scheduler expression for automatic collection (default 08:30 and 16:30 Bucharest time).
+  ScheduleTimezone:
+    Type: String
+    Default: Europe/Bucharest
+    Description: IANA timezone for EventBridge Scheduler.
+  ScheduleState:
+    Type: String
+    Default: ENABLED
+    AllowedValues:
+      - ENABLED
+      - DISABLED
+    Description: Enable or pause automatic scheduled runs.
+  SesDryRun:
+    Type: String
+    Default: "false"
+    AllowedValues:
+      - "true"
+      - "false"
+    Description: If true, Notifier logs outgoing digests without calling SES SendEmail.
+
+Globals:
+  Function:
+    Runtime: python3.12
+    Architectures:
+      - arm64
+    Tracing: Active
+
+Resources:
+  ProjectsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      SSESpecification:
+        SSEEnabled: true
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: true
+      AttributeDefinitions:
+        - AttributeName: pk
+          AttributeType: S
+        - AttributeName: sk
+          AttributeType: S
+        - AttributeName: gsi1pk
+          AttributeType: S
+        - AttributeName: gsi1sk
+          AttributeType: S
+      KeySchema:
+        - AttributeName: pk
+          KeyType: HASH
+        - AttributeName: sk
+          KeyType: RANGE
+      GlobalSecondaryIndexes:
+        - IndexName: GSI1
+          KeySchema:
+            - AttributeName: gsi1pk
+              KeyType: HASH
+            - AttributeName: gsi1sk
+              KeyType: RANGE
+          Projection:
+            ProjectionType: ALL
+
+  SubscribersTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      SSESpecification:
+        SSEEnabled: true
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: true
+      AttributeDefinitions:
+        - AttributeName: email
+          AttributeType: S
+      KeySchema:
+        - AttributeName: email
+          KeyType: HASH
+
+  SchedulerDeadLetterQueue:
+    Type: AWS::SQS::Queue
+    Properties:
+      SqsManagedSseEnabled: true
+      MessageRetentionPeriod: 1209600
+
+  NotifierFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: src/
+      Handler: notifier.handler.lambda_handler
+      Description: Matches newly discovered urbanism projects against subscribers and sends HTML email digests via SES.
+      MemorySize: 256
+      Timeout: 60
+      Environment:
+        Variables:
+          PROJECTS_TABLE_NAME: !Ref ProjectsTable
+          SUBSCRIBERS_TABLE_NAME: !Ref SubscribersTable
+          SENDER_EMAIL: !Ref SenderEmail
+          DEFAULT_RECIPIENT_EMAIL: !Ref DefaultRecipientEmail
+          REPLY_TO_EMAIL: !Ref ReplyToEmail
+          SES_DRY_RUN: !Ref SesDryRun
+      Policies:
+        - DynamoDBReadPolicy:
+            TableName: !Ref ProjectsTable
+        - DynamoDBReadPolicy:
+            TableName: !Ref SubscribersTable
+        - Statement:
+            - Sid: AllowSesSendEmail
+              Effect: Allow
+              Action:
+                - ses:SendEmail
+                - ses:SendRawEmail
+              Resource:
+                - !Sub arn:${AWS::Partition}:ses:${AWS::Region}:${AWS::AccountId}:identity/*
+                - !Sub arn:${AWS::Partition}:ses:${AWS::Region}:${AWS::AccountId}:configuration-set/*
+
+  NotifierLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /aws/lambda/${NotifierFunction}
+      RetentionInDays: 30
+
+  CollectorFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: src/
+      Handler: collector.handler.lambda_handler
+      Description: Scrapes Bucharest urbanism sources, enriches new projects with Bedrock, and invokes Notifier.
+      MemorySize: 512
+      Timeout: 120
+      Environment:
+        Variables:
+          PROJECTS_TABLE_NAME: !Ref ProjectsTable
+          NOTIFIER_FUNCTION_NAME: !Ref NotifierFunction
+          BEDROCK_MODEL_ID: !Ref BedrockModelId
+          BEDROCK_ENABLED: !Ref BedrockEnabled
+          BEDROCK_MAX_ITEMS_PER_RUN: "25"
+          HTTP_TIMEOUT_SECONDS: "20"
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref ProjectsTable
+        - LambdaInvokePolicy:
+            FunctionName: !Ref NotifierFunction
+        - Statement:
+            - Sid: AllowBedrockConverseEuInferenceProfile
+              Effect: Allow
+              Action:
+                - bedrock:InvokeModel
+              Resource:
+                - !Sub arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/*
+                - !Sub arn:${AWS::Partition}:bedrock:eu-central-1::foundation-model/amazon.nova-*
+                - !Sub arn:${AWS::Partition}:bedrock:eu-west-1::foundation-model/amazon.nova-*
+                - !Sub arn:${AWS::Partition}:bedrock:eu-west-3::foundation-model/amazon.nova-*
+                - !Sub arn:${AWS::Partition}:bedrock:eu-north-1::foundation-model/amazon.nova-*
+                - !Sub arn:${AWS::Partition}:bedrock:eu-central-1::foundation-model/anthropic.claude-*
+                - !Sub arn:${AWS::Partition}:bedrock:eu-west-1::foundation-model/anthropic.claude-*
+                - !Sub arn:${AWS::Partition}:bedrock:eu-west-3::foundation-model/anthropic.claude-*
+                - !Sub arn:${AWS::Partition}:bedrock:eu-north-1::foundation-model/anthropic.claude-*
+
+  CollectorLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /aws/lambda/${CollectorFunction}
+      RetentionInDays: 30
+
+  CollectorScheduleRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: scheduler.amazonaws.com
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals:
+                aws:SourceAccount: !Ref AWS::AccountId
+      Policies:
+        - PolicyName: InvokeCollectorAndDlq
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - lambda:InvokeFunction
+                Resource: !GetAtt CollectorFunction.Arn
+              - Effect: Allow
+                Action:
+                  - sqs:SendMessage
+                Resource: !GetAtt SchedulerDeadLetterQueue.Arn
+
+  CollectorSchedule:
+    Type: AWS::Scheduler::Schedule
+    Properties:
+      Description: Scheduled collection of Bucharest urbanism portals twice daily.
+      State: !Ref ScheduleState
+      ScheduleExpression: !Ref ScheduleExpression
+      ScheduleExpressionTimezone: !Ref ScheduleTimezone
+      FlexibleTimeWindow:
+        Mode: FLEXIBLE
+        MaximumWindowInMinutes: 15
+      Target:
+        Arn: !GetAtt CollectorFunction.Arn
+        RoleArn: !GetAtt CollectorScheduleRole.Arn
+        Input: '{"mode": "scheduled"}'
+        RetryPolicy:
+          MaximumEventAgeInSeconds: 3600
+          MaximumRetryAttempts: 2
+        DeadLetterConfig:
+          Arn: !GetAtt SchedulerDeadLetterQueue.Arn
+
+Outputs:
+  ProjectsTableName:
+    Description: DynamoDB table storing discovered urbanism projects and source metadata.
+    Value: !Ref ProjectsTable
+  SubscribersTableName:
+    Description: DynamoDB table storing email subscribers and filter preferences.
+    Value: !Ref SubscribersTable
+  CollectorFunctionName:
+    Description: Name of the Collector Lambda function.
+    Value: !Ref CollectorFunction
+  NotifierFunctionName:
+    Description: Name of the Notifier Lambda function.
+    Value: !Ref NotifierFunction
+  ScheduleName:
+    Description: EventBridge Scheduler name for automatic runs.
+    Value: !Ref CollectorSchedule

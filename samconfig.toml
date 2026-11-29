@@ -1,0 +1,10 @@
+version = 0.1
+
+[default.deploy.parameters]
+stack_name = "urbanism-bucuresti"
+region = "eu-central-1"
+resolve_s3 = true
+s3_prefix = "urbanism-bucuresti"
+capabilities = "CAPABILITY_IAM"
+confirm_changeset = true
+fail_on_empty_changeset = false

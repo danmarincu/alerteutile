@@ -1,0 +1,19 @@
+[project]
+name = "urbanism-bucuresti"
+version = "0.1.0"
+description = "Serverless urbanism monitoring and AI-enriched email alerts for Bucharest (PMB and Sectors 1-4)."
+requires-python = ">=3.12"
+dependencies = [
+    "beautifulsoup4>=4.12.3,<5.0.0",
+    "requests>=2.32.3,<3.0.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "boto3>=1.35.0",
+    "pytest>=8.3.0",
+]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
