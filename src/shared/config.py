@@ -36,7 +36,7 @@ def load_collector_config() -> CollectorConfig:
     return CollectorConfig(
         projects_table_name=os.environ["PROJECTS_TABLE_NAME"],
         notifier_function_name=os.environ.get("NOTIFIER_FUNCTION_NAME", ""),
-        bedrock_model_id=os.environ.get("BEDROCK_MODEL_ID", "eu.amazon.nova-lite-v1:0"),
+        bedrock_model_id=os.environ.get("BEDROCK_MODEL_ID", "amazon.ergo-1.0"),
         bedrock_enabled=_as_bool(os.environ.get("BEDROCK_ENABLED"), default=True),
         bedrock_max_items_per_run=int(os.environ.get("BEDROCK_MAX_ITEMS_PER_RUN", "25")),
         http_timeout_seconds=int(os.environ.get("HTTP_TIMEOUT_SECONDS", "20")),

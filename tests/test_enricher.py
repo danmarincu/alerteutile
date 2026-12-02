@@ -75,7 +75,7 @@ class _FailingBedrockClient:
 
 def test_enricher_applies_tool_output_and_sets_max_tokens() -> None:
     client = _FakeBedrockToolClient()
-    enricher = BedrockEnricher("eu.amazon.nova-lite-v1:0", bedrock_client=client, max_tokens=512)
+    enricher = BedrockEnricher("amazon.ergo-1.0", bedrock_client=client, max_tokens=512)
     project = _sample_project()
 
     enriched = enricher.enrich(project)
@@ -90,7 +90,7 @@ def test_enricher_applies_tool_output_and_sets_max_tokens() -> None:
 
 
 def test_enricher_falls_back_cleanly_on_bedrock_error() -> None:
-    enricher = BedrockEnricher("eu.amazon.nova-lite-v1:0", bedrock_client=_FailingBedrockClient())
+    enricher = BedrockEnricher("amazon.ergo-1.0", bedrock_client=_FailingBedrockClient())
     project = _sample_project()
 
     result = enricher.enrich(project)

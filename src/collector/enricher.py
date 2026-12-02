@@ -99,7 +99,7 @@ class BedrockEnricher:
         model_id: str,
         *,
         bedrock_client: Any | None = None,
-        max_tokens: int = 512,
+        max_tokens: int = 1536,
     ) -> None:
         self._model_id = model_id
         self._max_tokens = max_tokens
@@ -133,20 +133,31 @@ class BedrockEnricher:
         )
 
         try:
-            response = self._client.converse(
-                modelId=self._model_id,
-                system=[{"text": SYSTEM_PROMPT}],
-                messages=[{"role": "user", "content": [{"text": user_prompt}]}],
-                inferenceConfig={
+            converse_kwargs: dict[str, Any] = {
+                "modelId": self._model_id,
+                "system": [{"text": SYSTEM_PROMPT}],
+                "messages": [{"role": "user", "content": [{"text": user_prompt}]}],
+                "inferenceConfig": {
                     "maxTokens": self._max_tokens,
-                    "temperature": 0.0,
                 },
-                toolConfig=EXTRACTION_TOOL_CONFIG,
-            )
+                "toolConfig": EXTRACTION_TOOL_CONFIG,
+            }
+            if "ergo" in self._model_id.lower():
+                converse_kwargs["additionalModelRequestFields"] = {
+                    "reasoningConfig": {"type": "disabled"}
+                }
+            response = self._client.converse(**converse_kwargs)
             extracted = self._parse_response(response)
             if extracted:
                 self._apply_extracted(project, extracted)
                 project.enriched = True
+            else:
+                logger.warning(
+                    "Bedrock returned no structured payload for %s/%s (stopReason=%s); keeping parsed fields",
+                    project.source_id,
+                    project.item_key,
+                    response.get("stopReason"),
+                )
         except (ClientError, BotoCoreError) as exc:
             logger.warning(
                 "Bedrock enrichment failed for %s/%s (%s); keeping parsed fields",

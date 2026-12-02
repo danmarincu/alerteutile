@@ -10,7 +10,7 @@ This service automatically:
 
 1. Scrapes **7 public feeds across 5 Bucharest municipal sources** twice a day (`08:30` and `16:30` `Europe/Bucharest`).
 2. Detects newly published items against state stored in **Amazon DynamoDB** (with automatic first-run baselining to prevent historical email floods).
-3. Normalizes and summarizes new items using **Amazon Bedrock Converse API** (`eu.amazon.nova-lite-v1:0`) into structured fields (address, project type, height regime, function, consultation deadline, summary, tags).
+3. Normalizes and summarizes new items using **Amazon Bedrock Converse API** (`amazon.ergo-1.0`) into structured fields (address, project type, height regime, function, consultation deadline, summary, tags).
 4. Matches new projects against each subscriber's filters (sectors, project types, keywords) and sends **one clean HTML digest email per subscriber** via **Amazon SES v2**.
 
 ## Documentation

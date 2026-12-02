@@ -31,7 +31,7 @@ sequenceDiagram
         else Source already baselined
             Col->>DDB: Query existing item keys (Projection sk)
             loop For each unseen item
-                Col->>BR: Converse eu.amazon.nova-lite-v1:0 (maxTokens=512)
+                Col->>BR: Converse amazon.ergo-1.0 (maxTokens=512)
                 BR-->>Col: Structured tool output or fallback
                 Col->>DDB: Conditional PutItem if not exists
             end

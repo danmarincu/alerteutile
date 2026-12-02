@@ -108,7 +108,8 @@ def run_collection(
             item = raw.to_project_item()
             if enricher is not None and enriched_count < config.bedrock_max_items_per_run:
                 enricher.enrich(item)
-                enriched_count += 1
+                if item.enriched:
+                    enriched_count += 1
             else:
                 item.height_regime = extract_height_regime_hint(
                     f"{item.title} {item.description} {item.raw_text}"
@@ -171,7 +172,8 @@ def _run_preview(
     for item in recent:
         if enricher is not None and not item.enriched:
             enricher.enrich(item)
-            enriched_count += 1
+            if item.enriched:
+                enriched_count += 1
         repo.put_project_overwrite(item)
 
     if recent:

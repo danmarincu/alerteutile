@@ -11,7 +11,7 @@ flowchart LR
 
     Web["5 Bucharest Municipal Portals<br/>7 HTTP/JSON Feeds"] -->|"HTTP GET"| Collector
     Collector <-->|"Read keys &amp; Save items"| ProjectsDB[("DynamoDB<br/>ProjectsTable + GSI1")]
-    Collector <-->|"Converse API<br/>eu.amazon.nova-lite-v1:0"| Bedrock["Amazon Bedrock<br/>EU Inference Profile"]
+    Collector <-->|"Converse API<br/>amazon.ergo-1.0"| Bedrock["Amazon Bedrock<br/>EU Inference Profile"]
 
     Collector -->|"Async Invoke - Event<br/>New project keys"| Notifier["NotifierFunction<br/>Python 3.12 / arm64 / 256 MB"]
     ProjectsDB -->|"BatchGetItem"| Notifier
@@ -42,7 +42,7 @@ flowchart LR
 ### 3. Bedrock Enricher (`src/collector/enricher.py`)
 - Uses `boto3.client("bedrock-runtime")` with adaptive retries (`Config(retries={"max_attempts": 5, "mode": "adaptive"})`).
 - Invokes the **Converse API** with `maxTokens: 512` set explicitly (preventing unintended token-quota over-reservation) and `temperature: 0.0`.
-- Default model: `eu.amazon.nova-lite-v1:0` (EU geographic cross-region inference profile, keeping inference data within EU regions). Configurable via `BedrockModelId`.
+- Default model: `amazon.ergo-1.0` (EU geographic cross-region inference profile, keeping inference data within EU regions). Configurable via `BedrockModelId`.
 - Uses forced tool calling (`record_urbanism_project`) to produce typed JSON fields (`adresa`, `tip_proiect`, `regim_inaltime`, `functiune`, `termen_observatii`, `rezumat`, `etichete`), with defensive field validation and automatic fallback to regex/scraped data if Bedrock is unavailable or throttled.
 
 ### 4. Notifier Lambda (`NotifierFunction`)
@@ -99,7 +99,7 @@ Assuming 2 scheduled runs/day (~60 runs/month), ~50-100 new projects/month, and 
 | **AWS Lambda** | ~60-120 invocations/mo, < 10s avg | $0.00 (Free Tier) |
 | **EventBridge Scheduler** | ~60 scheduled invocations/mo | $0.00 (Free Tier) |
 | **Amazon DynamoDB** | < 10 MB storage + PITR, ~2,500 RRUs, ~1,000 WRUs | < $0.01 |
-| **Amazon Bedrock** | ~100 Converse calls/mo (`eu.amazon.nova-lite-v1:0`) | < $0.05 |
+| **Amazon Bedrock** | ~100 Converse calls/mo (`amazon.ergo-1.0`) | < $0.05 |
 | **Amazon SES** | ~1,000-2,000 emails/mo | ~$0.10-$0.20 |
 | **CloudWatch Logs / SQS** | Minimal JSON logs (30d retention), empty DLQ | < $0.05 |
 | **Total** | | **< $0.50 / month** |
