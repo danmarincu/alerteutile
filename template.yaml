@@ -16,7 +16,7 @@ Parameters:
     Description: Optional Reply-To email address for outgoing digests.
   BedrockModelId:
     Type: String
-    Default: eu.amazon.nova-lite-v1:0
+    Default: amazon.ergo-1.0
     Description: Amazon Bedrock inference profile ID in the deployment region.
   BedrockEnabled:
     Type: String
@@ -50,7 +50,7 @@ Parameters:
 
 Globals:
   Function:
-    Runtime: python3.12
+    Runtime: python3.14
     Architectures:
       - arm64
     Tracing: Active
@@ -174,14 +174,10 @@ Resources:
                 - bedrock:InvokeModel
               Resource:
                 - !Sub arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/*
-                - !Sub arn:${AWS::Partition}:bedrock:eu-central-1::foundation-model/amazon.nova-*
-                - !Sub arn:${AWS::Partition}:bedrock:eu-west-1::foundation-model/amazon.nova-*
-                - !Sub arn:${AWS::Partition}:bedrock:eu-west-3::foundation-model/amazon.nova-*
-                - !Sub arn:${AWS::Partition}:bedrock:eu-north-1::foundation-model/amazon.nova-*
-                - !Sub arn:${AWS::Partition}:bedrock:eu-central-1::foundation-model/anthropic.claude-*
-                - !Sub arn:${AWS::Partition}:bedrock:eu-west-1::foundation-model/anthropic.claude-*
-                - !Sub arn:${AWS::Partition}:bedrock:eu-west-3::foundation-model/anthropic.claude-*
-                - !Sub arn:${AWS::Partition}:bedrock:eu-north-1::foundation-model/anthropic.claude-*
+                - !Sub arn:${AWS::Partition}:bedrock:eu-central-1::foundation-model/amazon.ergo*
+                - !Sub arn:${AWS::Partition}:bedrock:eu-west-1::foundation-model/amazon.ergo*
+                - !Sub arn:${AWS::Partition}:bedrock:eu-west-3::foundation-model/amazon.ergo*
+                - !Sub arn:${AWS::Partition}:bedrock:eu-north-1::foundation-model/amazon.ergo*
 
   CollectorLogGroup:
     Type: AWS::Logs::LogGroup
