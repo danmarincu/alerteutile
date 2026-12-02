@@ -2,18 +2,18 @@
 
 ## Overview
 
-**Urbanism Bucuresti** is a 100% serverless, event-driven application deployed in `eu-central-1` (Frankfurt) via **AWS SAM** (`template.yaml`). It uses **AWS Lambda Event Functions (On-Demand)** on Python 3.12 (`arm64`), **Amazon EventBridge Scheduler**, **Amazon DynamoDB**, **Amazon Bedrock (Converse API)**, and **Amazon SES v2**.
+**Urbanism Bucuresti** is a 100% serverless, event-driven application deployed in `eu-central-1` (Frankfurt) via **AWS SAM** (`template.yaml`). It uses **AWS Lambda Event Functions (On-Demand)** on Python 3.14 (`arm64`), **Amazon EventBridge Scheduler**, **Amazon DynamoDB**, **Amazon Bedrock (Converse API)**, and **Amazon SES v2**.
 
 ```mermaid
 flowchart LR
-    Sched["EventBridge Scheduler<br/>08:30 &amp; 16:30 Europe/Bucharest"] -->|"Invoke"| Collector["CollectorFunction<br/>Python 3.12 / arm64 / 512 MB"]
+    Sched["EventBridge Scheduler<br/>08:30 &amp; 16:30 Europe/Bucharest"] -->|"Invoke"| Collector["CollectorFunction<br/>Python 3.14 / arm64 / 512 MB"]
     Sched -.->|"On failure"| DLQ["SchedulerDeadLetterQueue<br/>Amazon SQS"]
 
     Web["5 Bucharest Municipal Portals<br/>7 HTTP/JSON Feeds"] -->|"HTTP GET"| Collector
     Collector <-->|"Read keys &amp; Save items"| ProjectsDB[("DynamoDB<br/>ProjectsTable + GSI1")]
     Collector <-->|"Converse API<br/>amazon.ergo-1.0"| Bedrock["Amazon Bedrock<br/>EU Inference Profile"]
 
-    Collector -->|"Async Invoke - Event<br/>New project keys"| Notifier["NotifierFunction<br/>Python 3.12 / arm64 / 256 MB"]
+    Collector -->|"Async Invoke - Event<br/>New project keys"| Notifier["NotifierFunction<br/>Python 3.14 / arm64 / 256 MB"]
     ProjectsDB -->|"BatchGetItem"| Notifier
     SubsDB[("DynamoDB<br/>SubscribersTable")] -->|"Scan active"| Notifier
     Notifier -->|"SendEmail HTML + Text"| SES["Amazon SES v2<br/>Verified domain"]
@@ -30,7 +30,7 @@ flowchart LR
 
 ### 2. Collector Lambda (`CollectorFunction`)
 - **Entrypoint:** `src/collector/handler.py` (`collector.handler.lambda_handler`)
-- **Runtime:** Python 3.12, `arm64`, 512 MB memory, 120s timeout, X-Ray active tracing.
+- **Runtime:** Python 3.14, `arm64`, 512 MB memory, 120s timeout, X-Ray active tracing.
 - **Responsibilities:**
   - Scrapes all enabled municipal feeds with per-source error isolation (`src/collector/sources.py`).
   - Handles automatic first-run baselining per source using `META#<source_id>` metadata items.
@@ -47,7 +47,7 @@ flowchart LR
 
 ### 4. Notifier Lambda (`NotifierFunction`)
 - **Entrypoint:** `src/notifier/handler.py` (`notifier.handler.lambda_handler`)
-- **Runtime:** Python 3.12, `arm64`, 256 MB memory, 60s timeout, X-Ray active tracing.
+- **Runtime:** Python 3.14, `arm64`, 256 MB memory, 60s timeout, X-Ray active tracing.
 - **Responsibilities:**
   - Fetches full project records from `ProjectsTable` via `BatchGetItem`.
   - Loads active subscribers from `SubscribersTable` (falling back to `DefaultRecipientEmail` if no subscribers exist yet).
