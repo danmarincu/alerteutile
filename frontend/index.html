@@ -1,0 +1,320 @@
+<!doctype html>
+<html lang="ro">
+  <head>
+    <script src="./posthog-init.js" defer></script>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      name="description"
+      content="alerteutile.ro — Alerte automate pe surse publice din România. Primul domeniu activ: Urbanism București (consultări PUD/PUZ, autorizații de construire, CGMB)."
+    />
+    <meta name="theme-color" content="#0b1220" />
+
+    <title>alerteutile.ro — Alerte de urbanism București</title>
+
+    <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="./styles.css" />
+
+    <meta property="og:title" content="alerteutile.ro — Alerte de urbanism București" />
+    <meta
+      property="og:description"
+      content="Monitorizare automată a portalurilor de urbanism din București cu rezumat AI și notificări email personalizate."
+    />
+    <meta property="og:type" content="website" />
+  </head>
+  <body>
+    <a class="skip-link" href="#home">Sari la conținut</a>
+
+    <header class="header">
+      <div class="container header__inner">
+        <a class="brand" href="#home" aria-label="alerteutile.ro acasă">
+          <span class="brand__dot" aria-hidden="true"></span>
+          <span class="brand__text">alerteutile.ro</span>
+        </a>
+
+        <nav class="nav" aria-label="Principal">
+          <button class="nav__toggle" type="button" aria-expanded="false" aria-controls="navLinks">
+            Meniu
+          </button>
+          <div class="nav__links" id="navLinks">
+            <a class="nav__link" href="#home">Acasă</a>
+            <a class="nav__link" href="#alerte">Alerte curente</a>
+            <a class="nav__link" href="#configurare">Modifică preferințele</a>
+            <a class="nav__link" href="#domenii">Domenii</a>
+          </div>
+        </nav>
+
+        <div class="user-pill" title="Utilizator implicit">
+          <span class="status-dot" id="headerStatusDot" aria-hidden="true"></span>
+          <span id="headerUserEmail">dan@danmarincu.com</span>
+        </div>
+      </div>
+    </header>
+
+    <main id="home" class="main">
+      <section class="hero section">
+        <div class="container hero__grid">
+          <div class="hero__copy">
+            <p class="eyebrow">Alerte automate pe surse publice • Primul domeniu: Urbanism</p>
+            <h1 class="hero__title">
+              Alerte de urbanism din București, filtrate pe zona și proiectele tale.
+            </h1>
+            <p class="hero__subtitle">
+              Monitorizăm zilnic portalurile primăriilor și ale PMB (consultări publice PUD/PUZ, autorizații de
+              construire și hotărâri CGMB), rezumăm automat fiecare proiect nou și îți trimitem un singur email curat.
+            </p>
+
+            <div class="hero__cta">
+              <a class="btn btn--primary" href="#configurare">Modifică preferințele</a>
+              <a class="btn btn--ghost" href="#alerte">Vezi alertele curente</a>
+            </div>
+
+            <ul class="badges" aria-label="Repere">
+              <li class="badge badge--accent" id="connectionModeBadge">Mod static S3 (salvare locală)</li>
+              <li class="badge">Urbanism București</li>
+              <li class="badge">Rezumat AI Bedrock</li>
+              <li class="badge">Digest email SES</li>
+            </ul>
+          </div>
+
+          <aside class="hero__card" aria-label="Profil alerte curente">
+            <div class="card">
+              <div class="card__top">
+                <div class="avatar" aria-hidden="true">DM</div>
+                <div>
+                  <div class="card__name" id="profileName">Birou Test Arhitectura</div>
+                  <div class="card__role" id="profileEmail">dan@danmarincu.com</div>
+                </div>
+              </div>
+
+              <dl class="meta">
+                <div class="meta__row">
+                  <dt>Status</dt>
+                  <dd id="profileStatus">Activ</dd>
+                </div>
+                <div class="meta__row">
+                  <dt>Domeniu / Oraș</dt>
+                  <dd id="profileDomainCity">Urbanism • București</dd>
+                </div>
+                <div class="meta__row">
+                  <dt>Sectoare</dt>
+                  <dd id="profileSectors">Sector 3, Sector 4, PMB</dd>
+                </div>
+                <div class="meta__row">
+                  <dt>Documente</dt>
+                  <dd id="profileTypes">Consultări PUD, Consultări PUZ</dd>
+                </div>
+                <div class="meta__row">
+                  <dt>Cuvinte-cheie</dt>
+                  <dd id="profileKeywords">Toate (fără filtru)</dd>
+                </div>
+              </dl>
+
+              <div class="card__actions">
+                <a class="btn btn--small btn--primary" href="#configurare">Modifică filtrele</a>
+                <a class="btn btn--small btn--ghost" href="#alerte">Alerte curente</a>
+              </div>
+            </div>
+          </aside>
+        </div>
+      </section>
+
+      <section id="alerte" class="section section--alt">
+        <div class="container">
+          <div class="section__head">
+            <div>
+              <h2>Alertele tale curente de urbanism</h2>
+              <p class="section__sub" id="alertsCount">
+                Se încarcă proiectele recente pentru profilul tău...
+              </p>
+            </div>
+            <div class="toolbar">
+              <label class="toggle-chip">
+                <input type="checkbox" id="showAllProjectsToggle" />
+                <span>Arată toate proiectele din baseline</span>
+              </label>
+            </div>
+          </div>
+
+          <div class="cards" id="alertsList"></div>
+        </div>
+      </section>
+
+      <section id="configurare" class="section">
+        <div class="container">
+          <div class="section__head">
+            <div>
+              <h2>Modifică preferințele de alertare</h2>
+              <p class="section__sub">
+                Alege domeniul, orașul, sectoarele cu baseline activ și tipurile de documente pentru care vrei să
+                primești notificări pe email.
+              </p>
+            </div>
+          </div>
+
+          <div class="grid grid--2">
+            <div class="panel">
+              <form id="preferencesForm" class="form" novalidate>
+                <div id="formFeedback" class="alert-banner" role="status" aria-live="polite"></div>
+
+                <div class="form-row">
+                  <label class="field">
+                    <span>Email notificări</span>
+                    <input id="fieldEmail" name="email" type="email" value="dan@danmarincu.com" required />
+                  </label>
+
+                  <label class="field">
+                    <span>Nume / Companie (opțional)</span>
+                    <input id="fieldName" name="name" type="text" placeholder="Ex. Birou Arhitectură" />
+                  </label>
+                </div>
+
+                <div class="form-row">
+                  <label class="field">
+                    <span>1. Domeniu</span>
+                    <select id="fieldDomain" name="domain">
+                      <option value="urbanism" selected>Urbanism (activ)</option>
+                      <option value="licitatii" disabled>Licitații publice SEAP / SICAP (în curând)</option>
+                      <option value="finantari" disabled>Finanțări &amp; Granturi PNRR / AFIR (în curând)</option>
+                      <option value="instante" disabled>Monitorizare Instanțe &amp; BPI (în curând)</option>
+                    </select>
+                  </label>
+
+                  <label class="field">
+                    <span>2. Oraș</span>
+                    <select id="fieldCity" name="city">
+                      <option value="bucuresti" selected>București (activ)</option>
+                      <option value="timisoara" disabled>Timișoara (în curând)</option>
+                      <option value="cluj" disabled>Cluj-Napoca (în curând)</option>
+                      <option value="iasi" disabled>Iași (în curând)</option>
+                    </select>
+                  </label>
+                </div>
+
+                <fieldset class="fieldset">
+                  <div class="fieldset__head">
+                    <legend class="fieldset__legend">3. Sectoare cu baseline activ</legend>
+                    <button type="button" class="link-btn" id="selectAllBaselinedBtn">
+                      Selectează toate sectoarele cu baseline
+                    </button>
+                  </div>
+                  <div class="check-grid" id="sectorsCheckboxes"></div>
+                </fieldset>
+
+                <fieldset class="fieldset">
+                  <legend class="fieldset__legend">4. Tipuri de proiecte / documente de interes</legend>
+                  <div class="check-grid" id="typesCheckboxes"></div>
+                </fieldset>
+
+                <label class="field">
+                  <span>5. Cuvinte-cheie opționale (separate prin virgulă)</span>
+                  <input
+                    id="fieldKeywords"
+                    name="keywords"
+                    type="text"
+                    placeholder="Ex. locuinte colective, birouri, hala, showroom (lasă gol pentru toate)"
+                  />
+                </label>
+
+                <label class="toggle-chip" style="justify-self: start;">
+                  <input type="checkbox" id="fieldActive" name="active" checked />
+                  <span>Abonament activ (trimite alerte email la proiectele noi)</span>
+                </label>
+
+                <div class="form__actions">
+                  <button class="btn btn--primary" type="submit">Salvează preferințele</button>
+                  <button class="btn btn--ghost" type="button" id="resetFormBtn">Resetează</button>
+                  <p class="form__note">
+                    Filtrele actualizează imediat lista de alerte curente de mai sus.
+                  </p>
+                </div>
+              </form>
+            </div>
+
+            <aside class="panel">
+              <h3>Structura abonamentului</h3>
+              <p class="muted">
+                Acesta este obiectul de preferințe compatibil cu tabela DynamoDB <code>SubscribersTable</code> din
+                backend-ul AWS.
+              </p>
+              <pre class="code-box" id="dynamoPayloadPreview"></pre>
+              <div class="hint">
+                <strong>Publicare pe S3:</strong> încarcă fișierele din <code>frontend/</code> într-un bucket S3.
+                Când adaugi un endpoint API Gateway + Lambda, completează <code>apiBaseUrl</code> în
+                <code>frontend/config.js</code> pentru citire și salvare live din DynamoDB.
+              </div>
+            </aside>
+          </div>
+        </div>
+      </section>
+
+      <section id="domenii" class="section section--alt">
+        <div class="container">
+          <div class="section__head">
+            <div>
+              <h2>Domenii pe alerteutile.ro</h2>
+              <p class="section__sub">
+                Începem cu urbanismul din București și extindem treptat către alte orașe și surse publice de interes
+                pentru firme.
+              </p>
+            </div>
+          </div>
+
+          <div class="grid grid--3">
+            <article class="tile">
+              <div class="tile__top">
+                <ul class="pill-list">
+                  <li class="pill--type">Activ acum</li>
+                </ul>
+              </div>
+              <h3>Urbanism &amp; Imobiliare</h3>
+              <p>
+                Consultări publice PUD/PUZ, liste de autorizații de construire și hotărâri de urbanism din București
+                (urmează Timișoara, Cluj-Napoca și Iași).
+              </p>
+            </article>
+
+            <article class="tile">
+              <div class="tile__top">
+                <ul class="pill-list">
+                  <li>În curând</li>
+                </ul>
+              </div>
+              <h3>Licitații &amp; Finanțări</h3>
+              <p>
+                Alerte filtrate pe coduri CAEN și cuvinte-cheie pentru licitații SEAP/SICAP și apeluri de finanțare
+                PNRR, ADR și AFIR.
+              </p>
+            </article>
+
+            <article class="tile">
+              <div class="tile__top">
+                <ul class="pill-list">
+                  <li>În curând</li>
+                </ul>
+              </div>
+              <h3>Monitorizare Instanțe &amp; Firme</h3>
+              <p>
+                Notificări automate privind dosare noi, insolvențe și modificări relevante pentru partenerii tăi B2B.
+              </p>
+            </article>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <div class="container footer__inner">
+        <p class="footer__copy">© <span id="year"></span> alerteutile.ro — Alerte utile pe surse publice.</p>
+        <div class="footer__links">
+          <a href="#alerte">Alerte</a>
+          <a href="#configurare">Preferințe</a>
+          <a href="#home">Sus</a>
+        </div>
+      </div>
+    </footer>
+
+    <script src="./config.js" defer></script>
+    <script src="./app.js" defer></script>
+  </body>
+</html>

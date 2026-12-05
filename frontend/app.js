@@ -1,0 +1,710 @@
+(() => {
+  "use strict";
+
+  const CFG = window.ALERTE_CONFIG || {
+    brand: "alerteutile.ro",
+    defaultUserEmail: "dan@danmarincu.com",
+    apiBaseUrl: "",
+  };
+
+  const STORAGE_KEY = `alerteutile:subscription:${CFG.defaultUserEmail}`;
+
+  // Catalogul de sectoare din Bucuresti (cele cu baselined: true sunt active in DynamoDB).
+  const SECTORS_CATALOG = [
+    {
+      id: "Sector 3",
+      label: "Sector 3",
+      baselined: true,
+      feeds: "Consultări PUD + Autorizații de construire (20 documente baseline)",
+    },
+    {
+      id: "Sector 4",
+      label: "Sector 4",
+      baselined: true,
+      feeds: "Consultări publice urbanism PUD (26 proiecte baseline)",
+    },
+    {
+      id: "PMB",
+      label: "PMB / CGMB",
+      baselined: true,
+      feeds: "Proiecte în dezbatere publică CGMB - PUZ & urbanism (5 proiecte baseline)",
+    },
+    {
+      id: "Sector 1",
+      label: "Sector 1",
+      baselined: false,
+      feeds: "În pregătire (necesită egress RO pentru Cloudflare)",
+    },
+    {
+      id: "Sector 2",
+      label: "Sector 2",
+      baselined: false,
+      feeds: "În pregătire (necesită egress RO pentru public.ps2.ro)",
+    },
+  ];
+
+  // Tipuri de proiecte / documente suportate de SubscribersTable (project_types).
+  const PROJECT_TYPES_CATALOG = [
+    {
+      id: "PUD",
+      label: "Consultări publice PUD",
+      detail: "Planuri Urbanistice de Detaliu aflate în informare / consultare",
+    },
+    {
+      id: "PUZ",
+      label: "Consultări publice PUZ",
+      detail: "Planuri Urbanistice Zonale în dezbatere publică",
+    },
+    {
+      id: "Autorizatie",
+      label: "Autorizații de construire (AC / CU)",
+      detail: "Liste lunare de autorizații de construire și certificate de urbanism",
+    },
+    {
+      id: "Hotarare CGMB",
+      label: "Hotărâri & regulamente CGMB",
+      detail: "Strategii, comisii de avizare și regulamente de urbanism PMB",
+    },
+  ];
+
+  // Abonamentul curent din SubscribersTable pentru dan@danmarincu.com.
+  const DEFAULT_SUBSCRIPTION = {
+    email: CFG.defaultUserEmail,
+    name: "Birou Test Arhitectura",
+    active: true,
+    domain: "urbanism",
+    city: "bucuresti",
+    sectors: ["Sector 3", "Sector 4", "PMB"],
+    project_types: ["PUD", "PUZ"],
+    keywords: [],
+    updated_at: "2026-11-29T21:17:45Z",
+  };
+
+  // Snapshot cu proiecte reale colectate din DynamoDB (ProjectsTable).
+  const INITIAL_PROJECTS = [
+    {
+      source_id: "sector4_pud",
+      sector: "Sector 4",
+      project_type: "PUD",
+      title: "Drumul Crețeștilor nr. 37-47",
+      address: "Drumul Crețeștilor nr. 37-47",
+      height_regime: "Ds+P+4E+5-6Er+7Er",
+      published_date: "07.12.2026",
+      deadline_date: "22.12.2026",
+      summary:
+        "Proiect pentru construcția unui imobil de locuințe colective cu regim de înălțime Ds+P+4E+5-6Er+7Er în Sector 4.",
+      source_url:
+        "https://ps4.ro/urbanism/documentatii-de-urbanism-aflate-in-procedura-de-informare-si-consultare-a-publicului/",
+      documents: [
+        {
+          label: "CONSULTARE_PUD_Drumul Cretestilor nr. 37-47_1.pdf",
+          url: "https://ps4.ro/wp-content/uploads/2026/12/CONSULTARE_PUD_Drumul-Cretestilor-nr.-37-47_1.pdf",
+        },
+      ],
+      tags: ["locuinte colective", "sector 4", "pud"],
+    },
+    {
+      source_id: "sector4_pud",
+      sector: "Sector 4",
+      project_type: "PUD",
+      title: "Șos. Berceni nr. 40",
+      address: "Șos. Berceni nr. 40",
+      height_regime: "P+1E",
+      published_date: "18.11.2026",
+      deadline_date: "03.12.2026",
+      summary:
+        "Construire imobil P+1E cu funcțiune mixtă - spațiu comercial la parter și locuire la etaj, amenajare incintă.",
+      source_url:
+        "https://ps4.ro/urbanism/documentatii-de-urbanism-aflate-in-procedura-de-informare-si-consultare-a-publicului/",
+      documents: [
+        {
+          label: "CONSULTARE PUD - SOS BERCENI 40.pdf",
+          url: "https://ps4.ro/wp-content/uploads/2026/11/CONSULTARE-PUD-SOS-BERCENI-40.pdf",
+        },
+      ],
+      tags: ["functiune mixta", "comercial", "sector 4"],
+    },
+    {
+      source_id: "sector4_pud",
+      sector: "Sector 4",
+      project_type: "PUD",
+      title: "Drumul Dealu Bradului nr. 168-176",
+      address: "Drumul Dealu Bradului nr. 168-176",
+      height_regime: "2S+P+20E",
+      published_date: "02.11.2026",
+      deadline_date: "17.11.2026",
+      summary:
+        "Construire locuințe cu funcțiuni mixte (locuințe colective, servicii, showroom) cu regim de înălțime 2S+P+20E.",
+      source_url:
+        "https://ps4.ro/urbanism/documentatii-de-urbanism-aflate-in-procedura-de-informare-si-consultare-a-publicului/",
+      documents: [
+        {
+          label: "CONSULTARE_PUD_Drumul Dealu Bradului 244985.pdf",
+          url: "https://ps4.ro/wp-content/uploads/2026/10/CONSULTARE_PUD_-Drumul-Dealu-Bradului-244985.pdf",
+        },
+      ],
+      tags: ["locuinte colective", "showroom", "turn"],
+    },
+    {
+      source_id: "sector3_pud",
+      sector: "Sector 3",
+      project_type: "PUD",
+      title: "Str. Lt. Col. Dumitru Papazoglu nr. 83 / Str. Arcușului nr. 2A",
+      address: "Str. Lt. Col. Dumitru Papazoglu nr. 83 / Str. Arcușului nr. 2A",
+      height_regime: "Stehnic+P+2E-3Er",
+      published_date: "29.10.2026",
+      deadline_date: "",
+      summary:
+        "Construire imobil cu funcțiune mixtă de locuințe colective mici și birouri, regim Stehnic+P+2E-3Er.",
+      source_url: "https://www.primarie3.ro/index.php/primaria/urbanism_detaliu/99",
+      documents: [
+        {
+          label: "PUD 02_2026 Papazoglu 83 / Arcusului 2A (PDF)",
+          url: "https://www.primarie3.ro/index.php/primaria/urbanism_detaliu/99",
+        },
+      ],
+      tags: ["locuinte colective", "birouri", "sector 3"],
+    },
+    {
+      source_id: "sector3_ac",
+      sector: "Sector 3",
+      project_type: "Autorizatie",
+      title: "Lista Autorizații de Construire - Octombrie 2026",
+      address: "Primăria Sector 3 - AC 10.2026",
+      height_regime: "",
+      published_date: "03.11.2026",
+      deadline_date: "",
+      summary:
+        "Lista oficială a autorizațiilor de construire emise în luna octombrie 2026 pe raza Sectorului 3.",
+      source_url: "https://www.primarie3.ro/index.php/primaria/autorizatii_constructii",
+      documents: [
+        {
+          label: "AC_10.2026.pdf",
+          url: "https://www.primarie3.ro/images/uploads/formulare/AC_10.2026.pdf",
+        },
+      ],
+      tags: ["autorizatii construire", "sector 3"],
+    },
+    {
+      source_id: "pmb_cgmb",
+      sector: "PMB",
+      project_type: "Hotarare CGMB",
+      title: "Comisia locală de avizare integrată a documentațiilor de urbanism (CGMB #1744)",
+      address: "",
+      height_regime: "",
+      published_date: "22.10.2026",
+      deadline_date: "02.11.2026",
+      summary:
+        "Proiect de hotărâre privind constituirea și organizarea Comisiei locale de avizare integrată a documentațiilor de amenajare a teritoriului și urbanism.",
+      source_url: "https://www3.pmb.ro/institutii/cgmb/dezb_publica/proiecte/1744",
+      documents: [
+        {
+          label: "Detalii proiect CGMB #1744",
+          url: "https://www3.pmb.ro/institutii/cgmb/dezb_publica/proiecte/1744",
+        },
+      ],
+      tags: ["urbanism", "avizare", "cgmb"],
+    },
+    {
+      source_id: "pmb_cgmb",
+      sector: "PMB",
+      project_type: "Hotarare CGMB",
+      title: "Regulamentul de intervenție pentru calitatea arhitectural-ambientală ZAP (CGMB #1727)",
+      address: "",
+      height_regime: "",
+      published_date: "20.05.2026",
+      deadline_date: "02.06.2026",
+      summary:
+        "Proiect de hotărâre CGMB pentru aprobarea Regulamentului de intervenție în zonele de acțiune prioritară (ZAP) din București.",
+      source_url: "https://www3.pmb.ro/institutii/cgmb/dezb_publica/proiecte/1727",
+      documents: [
+        {
+          label: "Detalii proiect CGMB #1727",
+          url: "https://www3.pmb.ro/institutii/cgmb/dezb_publica/proiecte/1727",
+        },
+      ],
+      tags: ["zap", "regulament urbanism", "calitate arhitecturala"],
+    },
+  ];
+
+  const state = {
+    subscription: { ...DEFAULT_SUBSCRIPTION },
+    sectorsCatalog: SECTORS_CATALOG.map((s) => ({ ...s })),
+    projects: INITIAL_PROJECTS.slice(),
+    showAllProjects: false,
+    apiConnected: false,
+  };
+
+  function stripDiacritics(str) {
+    return (str || "").normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  }
+
+  function escapeHtml(str) {
+    return String(str || "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
+  function loadLocalSubscription() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === "object" && Array.isArray(parsed.sectors)) {
+        return { ...DEFAULT_SUBSCRIPTION, ...parsed };
+      }
+    } catch (_) {
+      // Ignore storage errors in private browsing mode.
+    }
+    return null;
+  }
+
+  function saveLocalSubscription(sub) {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(sub));
+    } catch (_) {
+      // Ignore storage errors.
+    }
+  }
+
+  function matchesSubscription(project, sub) {
+    const sectors = new Set((sub.sectors || []).map(stripDiacritics));
+    if (!sectors.has("all") && !sectors.has(stripDiacritics(project.sector))) {
+      return false;
+    }
+
+    const types = new Set((sub.project_types || []).map(stripDiacritics));
+    if (!types.has("all") && !types.has(stripDiacritics(project.project_type))) {
+      return false;
+    }
+
+    const keywords = (sub.keywords || []).map(stripDiacritics).filter(Boolean);
+    if (keywords.length > 0) {
+      const haystack = stripDiacritics(
+        [
+          project.sector,
+          project.title,
+          project.address,
+          project.summary,
+          project.project_type,
+          project.height_regime,
+          (project.tags || []).join(" "),
+        ].join(" ")
+      );
+      if (!keywords.some((kw) => haystack.includes(kw))) {
+        return false;
+      }
+    }
+
+    return true;
+  }
+
+  function formatTypeLabel(typeId) {
+    const found = PROJECT_TYPES_CATALOG.find((t) => t.id === typeId);
+    return found ? found.label : typeId;
+  }
+
+  function renderProfileCard() {
+    const sub = state.subscription;
+    const statusText = sub.active ? "Activ" : "În pauză";
+
+    const dotHeader = document.getElementById("headerStatusDot");
+    const userLabel = document.getElementById("headerUserEmail");
+    if (dotHeader) {
+      dotHeader.classList.toggle("status-dot--paused", !sub.active);
+    }
+    if (userLabel) {
+      userLabel.textContent = sub.email;
+    }
+
+    const cardEmail = document.getElementById("profileEmail");
+    const cardName = document.getElementById("profileName");
+    const cardStatus = document.getElementById("profileStatus");
+    const cardDomainCity = document.getElementById("profileDomainCity");
+    const cardSectors = document.getElementById("profileSectors");
+    const cardTypes = document.getElementById("profileTypes");
+    const cardKeywords = document.getElementById("profileKeywords");
+    const modeBadge = document.getElementById("connectionModeBadge");
+
+    if (cardEmail) cardEmail.textContent = sub.email;
+    if (cardName) cardName.textContent = sub.name || "Utilizator implicit";
+    if (cardStatus) {
+      cardStatus.innerHTML = `<span class="status-dot ${sub.active ? "" : "status-dot--paused"}" style="display:inline-block;margin-right:8px;"></span>${statusText}`;
+    }
+    if (cardDomainCity) cardDomainCity.textContent = "Urbanism • București";
+    if (cardSectors) {
+      cardSectors.textContent = sub.sectors.length ? sub.sectors.join(", ") : "Niciun sector";
+    }
+    if (cardTypes) {
+      cardTypes.textContent = sub.project_types.length
+        ? sub.project_types.map(formatTypeLabel).join(", ")
+        : "Niciun tip selectat";
+    }
+    if (cardKeywords) {
+      cardKeywords.textContent = sub.keywords && sub.keywords.length ? sub.keywords.join(", ") : "Toate (fără filtru)";
+    }
+    if (modeBadge) {
+      modeBadge.textContent = state.apiConnected
+        ? "Conectat la AWS API"
+        : "Mod static S3 (salvare locală)";
+    }
+  }
+
+  function renderAlertsList() {
+    const container = document.getElementById("alertsList");
+    const countEl = document.getElementById("alertsCount");
+    if (!container) return;
+
+    const matched = state.projects.filter((p) => matchesSubscription(p, state.subscription));
+    const items = state.showAllProjects ? state.projects : matched;
+
+    if (countEl) {
+      countEl.textContent = state.showAllProjects
+        ? `Afișate toate ${items.length} proiecte recente din baseline (${matched.length} potrivesc filtrele curente)`
+        : `${matched.length} din ${state.projects.length} proiecte recente potrivesc filtrele tale`;
+    }
+
+    if (!items.length) {
+      container.innerHTML = `
+        <div class="empty-state">
+          Nu există alerte recente care să corespundă filtrelor curente.
+          Modifică sectoarele, tipurile de documente sau cuvintele-cheie din formularul de mai jos.
+        </div>`;
+      return;
+    }
+
+    container.innerHTML = items
+      .map((item) => {
+        const heading = item.address || item.title;
+        const heightPill = item.height_regime
+          ? `<li>${escapeHtml(item.height_regime)}</li>`
+          : "";
+        const metaParts = [];
+        if (item.published_date) metaParts.push(`Publicat: ${escapeHtml(item.published_date)}`);
+        if (item.deadline_date) metaParts.push(`Termen observații: ${escapeHtml(item.deadline_date)}`);
+
+        const docLinks = (item.documents || [])
+          .slice(0, 2)
+          .map(
+            (doc) =>
+              `<a href="${escapeHtml(doc.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(
+                doc.label
+              )}</a>`
+          )
+          .join("");
+
+        const sourceLink = item.source_url
+          ? `<a class="link--subtle" href="${escapeHtml(
+              item.source_url
+            )}" target="_blank" rel="noopener noreferrer">Pagina sursă</a>`
+          : "";
+
+        const tagPills = (item.tags || [])
+          .slice(0, 4)
+          .map((t) => `<li>#${escapeHtml(t)}</li>`)
+          .join("");
+
+        return `
+          <article class="tile">
+            <div class="tile__top">
+              <ul class="pill-list">
+                <li class="pill--sector">${escapeHtml(item.sector)}</li>
+                <li class="pill--type">${escapeHtml(item.project_type)}</li>
+                ${heightPill}
+              </ul>
+            </div>
+            <h3>${escapeHtml(heading)}</h3>
+            <p>${escapeHtml(item.summary)}</p>
+            ${metaParts.length ? `<div class="tile__meta">${metaParts.map((m) => `<span>${m}</span>`).join("")}</div>` : ""}
+            ${tagPills ? `<ul class="pill-list">${tagPills}</ul>` : ""}
+            <div class="tile__links">${docLinks}${sourceLink}</div>
+          </article>
+        `;
+      })
+      .join("");
+  }
+
+  function renderFormCheckboxes() {
+    const sectorsHost = document.getElementById("sectorsCheckboxes");
+    const typesHost = document.getElementById("typesCheckboxes");
+    const sub = state.subscription;
+
+    if (sectorsHost) {
+      const baselinedSectors = state.sectorsCatalog.filter((s) => s.baselined);
+      const pendingSectors = state.sectorsCatalog.filter((s) => !s.baselined);
+
+      const renderCard = (sector) => {
+        const checked = sector.baselined && sub.sectors.includes(sector.id);
+        const disabledAttr = sector.baselined ? "" : "disabled";
+        const cls = [
+          "check-card",
+          checked ? "is-checked" : "",
+          sector.baselined ? "" : "is-disabled",
+        ]
+          .filter(Boolean)
+          .join(" ");
+
+        return `
+          <label class="${cls}">
+            <input type="checkbox" name="sectors" value="${escapeHtml(sector.id)}" ${
+              checked ? "checked" : ""
+            } ${disabledAttr} />
+            <span>
+              <span class="check-card__title">${escapeHtml(sector.label)}${
+                sector.baselined ? " • baseline activ" : " • fără baseline"
+              }</span>
+              <span class="check-card__sub">${escapeHtml(sector.feeds)}</span>
+            </span>
+          </label>
+        `;
+      };
+
+      sectorsHost.innerHTML =
+        baselinedSectors.map(renderCard).join("") + pendingSectors.map(renderCard).join("");
+    }
+
+    if (typesHost) {
+      typesHost.innerHTML = PROJECT_TYPES_CATALOG.map((t) => {
+        const checked = sub.project_types.includes(t.id);
+        return `
+          <label class="check-card ${checked ? "is-checked" : ""}">
+            <input type="checkbox" name="project_types" value="${escapeHtml(t.id)}" ${
+              checked ? "checked" : ""
+            } />
+            <span>
+              <span class="check-card__title">${escapeHtml(t.label)}</span>
+              <span class="check-card__sub">${escapeHtml(t.detail)}</span>
+            </span>
+          </label>
+        `;
+      }).join("");
+    }
+
+    const emailInput = document.getElementById("fieldEmail");
+    const nameInput = document.getElementById("fieldName");
+    const keywordsInput = document.getElementById("fieldKeywords");
+    const activeInput = document.getElementById("fieldActive");
+    const domainSelect = document.getElementById("fieldDomain");
+    const citySelect = document.getElementById("fieldCity");
+
+    if (emailInput) emailInput.value = sub.email;
+    if (nameInput) nameInput.value = sub.name || "";
+    if (keywordsInput) keywordsInput.value = (sub.keywords || []).join(", ");
+    if (activeInput) activeInput.checked = Boolean(sub.active);
+    if (domainSelect) domainSelect.value = sub.domain || "urbanism";
+    if (citySelect) citySelect.value = sub.city || "bucuresti";
+
+    bindCheckCardStyling();
+  }
+
+  function bindCheckCardStyling() {
+    document.querySelectorAll(".check-card input[type='checkbox']").forEach((input) => {
+      input.addEventListener("change", () => {
+        const card = input.closest(".check-card");
+        if (card) card.classList.toggle("is-checked", input.checked);
+      });
+    });
+  }
+
+  function renderDynamoPreview() {
+    const pre = document.getElementById("dynamoPayloadPreview");
+    if (!pre) return;
+    const sub = state.subscription;
+    const payload = {
+      email: sub.email,
+      name: sub.name,
+      active: sub.active,
+      domain: sub.domain,
+      city: sub.city,
+      sectors: sub.sectors,
+      project_types: sub.project_types,
+      keywords: sub.keywords,
+      updated_at: sub.updated_at,
+    };
+    pre.textContent = JSON.stringify(payload, null, 2);
+  }
+
+  function showFormFeedback(message, isError = false) {
+    const banner = document.getElementById("formFeedback");
+    if (!banner) return;
+    banner.textContent = message;
+    banner.className = `alert-banner is-visible ${isError ? "alert-banner--err" : "alert-banner--ok"}`;
+  }
+
+  async function tryFetchFromApi() {
+    if (!CFG.apiBaseUrl) return;
+    const base = CFG.apiBaseUrl.replace(/\/+$/, "");
+    try {
+      const resp = await fetch(
+        `${base}/alerts?email=${encodeURIComponent(CFG.defaultUserEmail)}`,
+        { headers: { Accept: "application/json" } }
+      );
+      if (!resp.ok) return;
+      const data = await resp.json();
+      if (data.subscription) {
+        state.subscription = { ...DEFAULT_SUBSCRIPTION, ...data.subscription };
+      }
+      if (Array.isArray(data.projects) && data.projects.length) {
+        state.projects = data.projects;
+      }
+      if (Array.isArray(data.sectors_catalog) && data.sectors_catalog.length) {
+        state.sectorsCatalog = data.sectors_catalog;
+      }
+      state.apiConnected = true;
+    } catch (_) {
+      state.apiConnected = false;
+    }
+  }
+
+  async function persistSubscription(updated) {
+    if (CFG.apiBaseUrl) {
+      const base = CFG.apiBaseUrl.replace(/\/+$/, "");
+      const resp = await fetch(`${base}/subscription`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(updated),
+      });
+      if (!resp.ok) {
+        throw new Error(`API HTTP ${resp.status}`);
+      }
+      state.apiConnected = true;
+      return "Preferințele au fost salvate în DynamoDB (SubscribersTable).";
+    }
+    saveLocalSubscription(updated);
+    return "Preferințele au fost actualizate (salvare locală S3 — conectează apiBaseUrl în config.js pentru sincronizare directă cu DynamoDB).";
+  }
+
+  function bindEvents() {
+    const navToggle = document.querySelector(".nav__toggle");
+    const navLinks = document.getElementById("navLinks");
+    if (navToggle && navLinks) {
+      navToggle.addEventListener("click", () => {
+        const open = navLinks.classList.toggle("is-open");
+        navToggle.setAttribute("aria-expanded", String(open));
+      });
+      navLinks.querySelectorAll("a").forEach((link) => {
+        link.addEventListener("click", () => {
+          navLinks.classList.remove("is-open");
+          navToggle.setAttribute("aria-expanded", "false");
+        });
+      });
+    }
+
+    const showAllToggle = document.getElementById("showAllProjectsToggle");
+    if (showAllToggle) {
+      showAllToggle.addEventListener("change", () => {
+        state.showAllProjects = showAllToggle.checked;
+        renderAlertsList();
+      });
+    }
+
+    const selectAllBtn = document.getElementById("selectAllBaselinedBtn");
+    if (selectAllBtn) {
+      selectAllBtn.addEventListener("click", () => {
+        document
+          .querySelectorAll("input[name='sectors']:not(:disabled)")
+          .forEach((checkbox) => {
+            checkbox.checked = true;
+            const card = checkbox.closest(".check-card");
+            if (card) card.classList.add("is-checked");
+          });
+      });
+    }
+
+    const resetBtn = document.getElementById("resetFormBtn");
+    if (resetBtn) {
+      resetBtn.addEventListener("click", () => {
+        state.subscription = { ...DEFAULT_SUBSCRIPTION };
+        try {
+          localStorage.removeItem(STORAGE_KEY);
+        } catch (_) {
+          // Ignore.
+        }
+        renderProfileCard();
+        renderFormCheckboxes();
+        renderAlertsList();
+        renderDynamoPreview();
+        showFormFeedback("Preferințele au fost resetate la valorile implicite.");
+      });
+    }
+
+    const form = document.getElementById("preferencesForm");
+    if (form) {
+      form.addEventListener("submit", async (event) => {
+        event.preventDefault();
+
+        const selectedSectors = Array.from(
+          form.querySelectorAll("input[name='sectors']:checked")
+        ).map((el) => el.value);
+
+        const selectedTypes = Array.from(
+          form.querySelectorAll("input[name='project_types']:checked")
+        ).map((el) => el.value);
+
+        if (!selectedSectors.length) {
+          showFormFeedback("Selectează cel puțin un sector cu baseline activ.", true);
+          return;
+        }
+        if (!selectedTypes.length) {
+          showFormFeedback("Selectează cel puțin un tip de proiect / document.", true);
+          return;
+        }
+
+        const rawKeywords = (document.getElementById("fieldKeywords")?.value || "").trim();
+        const keywords = rawKeywords
+          ? rawKeywords
+              .split(",")
+              .map((k) => k.trim())
+              .filter(Boolean)
+          : [];
+
+        const updated = {
+          email: (document.getElementById("fieldEmail")?.value || CFG.defaultUserEmail)
+            .trim()
+            .toLowerCase(),
+          name: (document.getElementById("fieldName")?.value || "").trim(),
+          active: Boolean(document.getElementById("fieldActive")?.checked),
+          domain: document.getElementById("fieldDomain")?.value || "urbanism",
+          city: document.getElementById("fieldCity")?.value || "bucuresti",
+          sectors: selectedSectors,
+          project_types: selectedTypes,
+          keywords,
+          updated_at: new Date().toISOString().replace(/\.\d{3}Z$/, "Z"),
+        };
+
+        try {
+          const msg = await persistSubscription(updated);
+          state.subscription = updated;
+          renderProfileCard();
+          renderAlertsList();
+          renderDynamoPreview();
+          showFormFeedback(msg, false);
+        } catch (err) {
+          showFormFeedback(`Eroare la salvare: ${err.message}`, true);
+        }
+      });
+    }
+  }
+
+  async function init() {
+    const yearEl = document.getElementById("year");
+    if (yearEl) yearEl.textContent = String(new Date().getFullYear());
+
+    const local = loadLocalSubscription();
+    if (local) {
+      state.subscription = local;
+    }
+
+    await tryFetchFromApi();
+    renderProfileCard();
+    renderFormCheckboxes();
+    renderAlertsList();
+    renderDynamoPreview();
+    bindEvents();
+  }
+
+  document.addEventListener("DOMContentLoaded", init);
+})();

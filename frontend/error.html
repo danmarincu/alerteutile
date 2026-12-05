@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="ro">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      name="description"
+      content="Pagina solicitată nu a fost găsită pe alerteutile.ro."
+    />
+    <meta name="robots" content="noindex" />
+    <meta name="theme-color" content="#0b1220" />
+
+    <title>404 — Pagina nu a fost găsită | alerteutile.ro</title>
+
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <a class="skip-link" href="#error-content">Sari la conținut</a>
+
+    <header class="header">
+      <div class="container header__inner">
+        <a class="brand" href="/" aria-label="alerteutile.ro acasă">
+          <span class="brand__dot" aria-hidden="true"></span>
+          <span class="brand__text">alerteutile.ro</span>
+        </a>
+
+        <nav class="nav" aria-label="Principal">
+          <button class="nav__toggle" type="button" aria-expanded="false" aria-controls="navLinks">
+            Meniu
+          </button>
+          <div class="nav__links" id="navLinks">
+            <a class="nav__link" href="/">Acasă</a>
+            <a class="nav__link" href="/#alerte">Alerte curente</a>
+            <a class="nav__link" href="/#configurare">Modifică preferințele</a>
+            <a class="nav__link" href="/#domenii">Domenii</a>
+          </div>
+        </nav>
+
+        <div class="user-pill" title="Stare pagină">
+          <span class="status-dot status-dot--paused" aria-hidden="true"></span>
+          <span>404 • Indisponibil</span>
+        </div>
+      </div>
+    </header>
+
+    <main id="error-content" class="main">
+      <section class="hero section">
+        <div class="container hero__grid">
+          <div class="hero__copy">
+            <p class="eyebrow">Eroare 404 • Resursă negăsită</p>
+            <h1 class="hero__title">
+              Pagina căutată nu există sau a fost mutată.
+            </h1>
+            <p class="hero__subtitle">
+              Verifică adresa introdusă sau revino pe pagina principală <strong>alerteutile.ro</strong> pentru a
+              vizualiza alertele curente de urbanism și pentru a-ți actualiza preferințele de notificare.
+            </p>
+
+            <div class="hero__cta">
+              <a class="btn btn--primary" href="/">Înapoi acasă</a>
+              <a class="btn btn--ghost" href="/#alerte">Vezi alertele curente</a>
+              <a class="btn btn--ghost" href="/#configurare">Modifică preferințele</a>
+            </div>
+
+            <ul class="badges" aria-label="Informații rapide">
+              <li class="badge badge--accent">HTTP 404</li>
+              <li class="badge">alerteutile.ro</li>
+              <li class="badge">Urbanism București</li>
+            </ul>
+          </div>
+
+          <aside class="hero__card" aria-label="Detalii eroare">
+            <div class="card">
+              <div class="card__top">
+                <div class="avatar" aria-hidden="true">404</div>
+                <div>
+                  <div class="card__name">Adresă inexistentă</div>
+                  <div class="card__role">alerteutile.ro</div>
+                </div>
+              </div>
+
+              <dl class="meta">
+                <div class="meta__row">
+                  <dt>Cod</dt>
+                  <dd>404 Not Found</dd>
+                </div>
+                <div class="meta__row">
+                  <dt>Cale cerută</dt>
+                  <dd><code id="requestedPath">/</code></dd>
+                </div>
+                <div class="meta__row">
+                  <dt>Domeniu activ</dt>
+                  <dd>Urbanism • București</dd>
+                </div>
+              </dl>
+
+              <div class="card__actions">
+                <button class="btn btn--small btn--primary" type="button" id="goBackBtn">Pagina anterioară</button>
+                <a class="btn btn--small btn--ghost" href="/">Pagina principală</a>
+              </div>
+            </div>
+          </aside>
+        </div>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <div class="container footer__inner">
+        <p class="footer__copy">© <span id="year"></span> alerteutile.ro — Alerte utile pe surse publice.</p>
+        <div class="footer__links">
+          <a href="/">Acasă</a>
+          <a href="/#alerte">Alerte</a>
+          <a href="/#configurare">Preferințe</a>
+        </div>
+      </div>
+    </footer>
+
+    <script>
+      (function () {
+        var yearEl = document.getElementById("year");
+        if (yearEl) {
+          yearEl.textContent = String(new Date().getFullYear());
+        }
+
+        var pathEl = document.getElementById("requestedPath");
+        if (pathEl) {
+          pathEl.textContent = window.location.pathname || "/";
+        }
+
+        var goBackBtn = document.getElementById("goBackBtn");
+        if (goBackBtn) {
+          goBackBtn.addEventListener("click", function () {
+            if (window.history.length > 1) {
+              window.history.back();
+            } else {
+              window.location.href = "/";
+            }
+          });
+        }
+
+        var toggle = document.querySelector(".nav__toggle");
+        var links = document.getElementById("navLinks");
+        if (toggle && links) {
+          toggle.addEventListener("click", function () {
+            var isOpen = links.classList.toggle("is-open");
+            toggle.setAttribute("aria-expanded", String(isOpen));
+          });
+        }
+      })();
+    </script>
+  </body>
+</html>
