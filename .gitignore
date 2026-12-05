@@ -10,3 +10,4 @@ dist/
 build/
 tmp/
 preview_digest.html
+.env
