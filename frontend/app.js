@@ -3,7 +3,7 @@
 
   const CFG = window.ALERTE_CONFIG || {
     brand: "alerteutile.ro",
-    defaultUserEmail: "dan@danmarincu.com",
+    defaultUserEmail: "user@email.com",
     apiBaseUrl: "",
   };
 

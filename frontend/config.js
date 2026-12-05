@@ -4,6 +4,6 @@
 // static S3 cu snapshot-ul initial al datelor + salvare locala in browser.
 window.ALERTE_CONFIG = {
   brand: "alerteutile.ro",
-  defaultUserEmail: "dan@danmarincu.com",
+  defaultUserEmail: "user@email.com",
   apiBaseUrl: "",
 };
