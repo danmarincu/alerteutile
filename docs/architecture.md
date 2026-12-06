@@ -2,7 +2,7 @@
 
 ## Overview
 
-**Urbanism Bucuresti** is a 100% serverless, event-driven application deployed in `eu-central-1` (Frankfurt) via **AWS SAM** (`template.yaml`). It uses **AWS Lambda Event Functions (On-Demand)** on Python 3.14 (`arm64`), **Amazon EventBridge Scheduler**, **Amazon DynamoDB**, **Amazon Bedrock (Converse API)**, and **Amazon SES v2**.
+**Urbanism Bucuresti** is a 100% serverless, event-driven application deployed in `eu-central-1` (Frankfurt) via **AWS SAM** (`infra/backend/template.yaml`). It uses **AWS Lambda Event Functions (On-Demand)** on Python 3.14 (`arm64`), **Amazon EventBridge Scheduler**, **Amazon DynamoDB**, **Amazon Bedrock (Converse API)**, and **Amazon SES v2**. Static web hosting for `alerteutile.ro` is managed in a dedicated CloudFormation stack (`infra/frontend/template.yaml` → `alerteutile-frontend`).
 
 ```mermaid
 flowchart LR

@@ -25,8 +25,14 @@ Full English documentation lives in [`docs/`](docs/README.md):
 
 ```text
 urbanism-bucuresti/
-├── template.yaml                 # AWS SAM infrastructure template
-├── samconfig.toml                # SAM deploy defaults (eu-central-1)
+├── infra/
+│   ├── backend/
+│   │   ├── template.yaml         # AWS SAM backend stack (urbanism-bucuresti)
+│   │   └── samconfig.toml        # Backend SAM deploy defaults (eu-central-1)
+│   └── frontend/
+│       ├── template.yaml         # CloudFormation frontend stack (alerteutile-frontend)
+│       └── samconfig.toml        # Frontend deploy defaults (eu-central-1)
+├── frontend/                     # Static site assets synced to S3 (alerteutile.ro)
 ├── pyproject.toml                # Local dev & test configuration
 ├── docs/                         # English documentation
 │   ├── README.md
@@ -61,12 +67,21 @@ uv pip install --python .venv/bin/python -e ".[dev]"
 
 ### 2. Build & Deploy to AWS (`eu-central-1`)
 
+**Backend (`urbanism-bucuresti`):**
 ```bash
+cd infra/backend
 sam validate
 sam build
 sam deploy --parameter-overrides \
   SenderEmail=alerte@danmarincu.com \
   DefaultRecipientEmail=you@danmarincu.com
+```
+
+**Frontend (`alerteutile-frontend`):**
+```bash
+cd infra/frontend
+sam validate
+sam deploy
 ```
 
 ### 3. Baseline & End-to-End Preview Test

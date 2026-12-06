@@ -2,6 +2,10 @@ AWSTemplateFormatVersion: '2010-09-09'
 Transform: AWS::Serverless-2016-10-31
 Description: Urbanism Bucuresti MVP - serverless collector, Bedrock enricher, and SES email notifier.
 
+Metadata:
+  AWSToolsMetrics:
+    AWSAgentToolkit: aws-cloudformation@3
+
 Parameters:
   SenderEmail:
     Type: String
@@ -112,7 +116,7 @@ Resources:
   NotifierFunction:
     Type: AWS::Serverless::Function
     Properties:
-      CodeUri: src/
+      CodeUri: ../../src/
       Handler: notifier.handler.lambda_handler
       Description: Matches newly discovered urbanism projects against subscribers and sends HTML email digests via SES.
       MemorySize: 256
@@ -149,7 +153,7 @@ Resources:
   CollectorFunction:
     Type: AWS::Serverless::Function
     Properties:
-      CodeUri: src/
+      CodeUri: ../../src/
       Handler: collector.handler.lambda_handler
       Description: Scrapes Bucharest urbanism sources, enriches new projects with Bedrock, and invokes Notifier.
       MemorySize: 512

@@ -1,0 +1,15 @@
+version = 0.1
+
+[default.deploy.parameters]
+stack_name = "alerteutile-frontend"
+region = "eu-central-1"
+confirm_changeset = true
+fail_on_empty_changeset = false
+parameter_overrides = [
+  "DomainName=alerteutile.ro",
+  "HostedZoneId=Z06396672M2BJO5Q25BF4",
+  "AcmCertificateArn=arn:aws:acm:us-east-1:896586841745:certificate/e6eb7151-dfb3-4196-899c-be741a6155a3",
+  "WebAclArn=arn:aws:wafv2:us-east-1:896586841745:global/webacl/CreatedByCloudFront-4f6313b3/2a637da6-f374-4185-acf9-cfd816989464",
+  "OriginId=alerteutile.ro.s3.eu-central-1.amazonaws.com-mxawetzjjm3",
+  "OriginAccessControlName=oac-alerteutile.ro.s3.eu-central-1.amazonaws.com-mxawjyf4frf",
+]
