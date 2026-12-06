@@ -293,7 +293,7 @@ Resources:
     UpdateReplacePolicy: Retain
     Metadata:
       com.aws.cloudformation.Context:
-        why: Google-only directory for the SPA. Essentials tier includes managed login. Self-signup stays off so password accounts are not created.
+        why: SPA directory. Managed login shows Google and the Cognito sign-up form. Email sign-up uses the Cognito default sender.
         must:
           - UserPoolTier ESSENTIALS
           - no identity pool
@@ -307,11 +307,13 @@ Resources:
       DeletionProtection: ACTIVE
       UsernameConfiguration:
         CaseSensitive: false
+      AutoVerifiedAttributes:
+        - email
       AdminCreateUserConfig:
-        AllowAdminCreateUserOnly: true
+        AllowAdminCreateUserOnly: false
       AccountRecoverySetting:
         RecoveryMechanisms:
-          - Name: admin_only
+          - Name: verified_email
             Priority: 1
       Policies:
         PasswordPolicy:
@@ -370,7 +372,7 @@ Resources:
           - EnableTokenRevocation true
           - RefreshTokenRotation ENABLED
           - ExplicitAuthFlows must not include ALLOW_REFRESH_TOKEN_AUTH while rotation is on
-          - SupportedIdentityProviders is Google when the IdP exists, otherwise COGNITO
+          - SupportedIdentityProviders includes COGNITO and Google when the IdP exists
         mutable: change-with-constraints
     Properties:
       UserPoolId: !Ref UserPool
@@ -390,7 +392,7 @@ Resources:
         - profile
       SupportedIdentityProviders: !If
         - HasGoogleIdP
-        - [Google]
+        - [COGNITO, Google]
         - [COGNITO]
       CallbackURLs: !Ref CallbackUrls
       LogoutURLs: !Ref LogoutUrls

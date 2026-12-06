@@ -91,7 +91,7 @@ Both tables use `PAY_PER_REQUEST` billing, server-side encryption (`SSEEnabled: 
 - **Attributes:** `name`, `active` (bool), `sectors` (list, e.g. `["ALL"]` or `["Sector 1", "PMB"]`), `project_types` (list, e.g. `["ALL"]` or `["PUD", "PUZ"]`), `keywords` (list of strings), `domain` (default `urbanism`), `city` (default `bucuresti`), `updated_at`.
 
 ### 6. Cognito and HTTP API
-- **User pool only.** No identity pool. Feature plan `ESSENTIALS`. Self-service sign-up is disabled (`AllowAdminCreateUserOnly`). Google federation still creates the user on first sign-in.
+- **User pool only.** No identity pool. Feature plan `ESSENTIALS`. Self-service sign-up is enabled, with email verification through the Cognito default sender. Google federation still creates the user on first sign-in. The managed login page lists both Google and the Cognito sign-up form because the app client allows `COGNITO` and `Google`.
 - **SPA app client:** `GenerateSecret: false`, OAuth flow `code` (PKCE), scopes `openid email profile`, token revocation on, refresh token rotation on (10s retry grace). Access and ID tokens last 60 minutes. Refresh tokens last 30 days.
 - **Managed login v2** on prefix domain `alerteutile` (`https://alerteutile.auth.eu-central-1.amazoncognito.com`). A `ManagedLoginBranding` resource with `UseCognitoProvidedValues: true` is required; the console would create that style automatically, CloudFormation does not.
 - **Google IdP** maps `email`, `name`, and `email_verified`. The client secret is `{{resolve:secretsmanager:alerteutile/google-oauth:SecretString:client_secret}}`. The resource is omitted until parameter `GoogleClientId` is set, so the first deploy can create the pool and print `GoogleIdpRedirectUri` before the Google client exists.

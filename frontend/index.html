@@ -22,7 +22,7 @@
     />
     <meta property="og:type" content="website" />
   </head>
-  <body>
+  <body class="auth-pending">
     <a class="skip-link" href="#home">Sari la conținut</a>
 
     <header class="header">
@@ -44,9 +44,10 @@
           </div>
         </nav>
 
-        <div class="user-pill" title="Utilizator implicit">
+        <div class="user-pill" title="Contul autentificat">
           <span class="status-dot" id="headerStatusDot" aria-hidden="true"></span>
-          <span id="headerUserEmail">dan@danmarincu.com</span>
+          <span id="headerUserEmail"></span>
+          <button class="user-pill__logout" id="logoutBtn" type="button">Ieșire</button>
         </div>
       </div>
     </header>
@@ -160,7 +161,7 @@
                 <div class="form-row">
                   <label class="field">
                     <span>Email notificări</span>
-                    <input id="fieldEmail" name="email" type="email" value="dan@danmarincu.com" required />
+                    <input id="fieldEmail" name="email" type="email" value="" required readonly />
                   </label>
 
                   <label class="field">
@@ -315,6 +316,7 @@
     </footer>
 
     <script src="./config.js" defer></script>
+    <script src="./auth.js" defer></script>
     <script src="./app.js" defer></script>
   </body>
 </html>

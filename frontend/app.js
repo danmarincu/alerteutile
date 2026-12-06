@@ -3,11 +3,14 @@
 
   const CFG = window.ALERTE_CONFIG || {
     brand: "alerteutile.ro",
-    defaultUserEmail: "user@email.com",
+    defaultUserEmail: "",
     apiBaseUrl: "",
   };
 
-  const STORAGE_KEY = `alerteutile:subscription:${CFG.defaultUserEmail}`;
+  function storageKey() {
+    const email = state.subscription.email || CFG.defaultUserEmail || "local";
+    return `alerteutile:subscription:${email}`;
+  }
 
   // Catalogul de sectoare din Bucuresti (cele cu baselined: true sunt active in DynamoDB).
   const SECTORS_CATALOG = [
@@ -250,7 +253,7 @@
 
   function loadLocalSubscription() {
     try {
-      const raw = localStorage.getItem(STORAGE_KEY);
+      const raw = localStorage.getItem(storageKey());
       if (!raw) return null;
       const parsed = JSON.parse(raw);
       if (parsed && typeof parsed === "object" && Array.isArray(parsed.sectors)) {
@@ -264,7 +267,7 @@
 
   function saveLocalSubscription(sub) {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(sub));
+      localStorage.setItem(storageKey(), JSON.stringify(sub));
     } catch (_) {
       // Ignore storage errors.
     }
@@ -490,7 +493,10 @@
     const domainSelect = document.getElementById("fieldDomain");
     const citySelect = document.getElementById("fieldCity");
 
-    if (emailInput) emailInput.value = sub.email;
+    if (emailInput) {
+      emailInput.value = sub.email;
+      emailInput.readOnly = Boolean(window.ALERTE_SESSION);
+    }
     if (nameInput) nameInput.value = sub.name || "";
     if (keywordsInput) keywordsInput.value = (sub.keywords || []).join(", ");
     if (activeInput) activeInput.checked = Boolean(sub.active);
@@ -534,14 +540,19 @@
     banner.className = `alert-banner is-visible ${isError ? "alert-banner--err" : "alert-banner--ok"}`;
   }
 
+  function apiHeaders(extra) {
+    const headers = { Accept: "application/json", ...(extra || {}) };
+    if (window.ALERTE_SESSION && window.ALERTE_SESSION.id_token) {
+      headers.Authorization = `Bearer ${window.ALERTE_SESSION.id_token}`;
+    }
+    return headers;
+  }
+
   async function tryFetchFromApi() {
     if (!CFG.apiBaseUrl) return;
     const base = CFG.apiBaseUrl.replace(/\/+$/, "");
     try {
-      const resp = await fetch(
-        `${base}/alerts?email=${encodeURIComponent(CFG.defaultUserEmail)}`,
-        { headers: { Accept: "application/json" } }
-      );
+      const resp = await fetch(`${base}/alerts`, { headers: apiHeaders() });
       if (!resp.ok) return;
       const data = await resp.json();
       if (data.subscription) {
@@ -564,7 +575,7 @@
       const base = CFG.apiBaseUrl.replace(/\/+$/, "");
       const resp = await fetch(`${base}/subscription`, {
         method: "PUT",
-        headers: { "Content-Type": "application/json" },
+        headers: apiHeaders({ "Content-Type": "application/json" }),
         body: JSON.stringify(updated),
       });
       if (!resp.ok) {
@@ -619,7 +630,7 @@
       resetBtn.addEventListener("click", () => {
         state.subscription = { ...DEFAULT_SUBSCRIPTION };
         try {
-          localStorage.removeItem(STORAGE_KEY);
+          localStorage.removeItem(storageKey());
         } catch (_) {
           // Ignore.
         }
@@ -629,6 +640,11 @@
         renderDynamoPreview();
         showFormFeedback("Preferințele au fost resetate la valorile implicite.");
       });
+    }
+
+    const logoutBtn = document.getElementById("logoutBtn");
+    if (logoutBtn && window.ALERTE_AUTH) {
+      logoutBtn.addEventListener("click", () => window.ALERTE_AUTH.logout());
     }
 
     const form = document.getElementById("preferencesForm");
@@ -661,8 +677,16 @@
               .filter(Boolean)
           : [];
 
+        const sessionEmail =
+          window.ALERTE_AUTH && window.ALERTE_SESSION
+            ? window.ALERTE_AUTH.emailFrom(window.ALERTE_SESSION)
+            : "";
         const updated = {
-          email: (document.getElementById("fieldEmail")?.value || CFG.defaultUserEmail)
+          email: (
+            sessionEmail ||
+            document.getElementById("fieldEmail")?.value ||
+            CFG.defaultUserEmail
+          )
             .trim()
             .toLowerCase(),
           name: (document.getElementById("fieldName")?.value || "").trim(),
@@ -693,9 +717,25 @@
     const yearEl = document.getElementById("year");
     if (yearEl) yearEl.textContent = String(new Date().getFullYear());
 
+    if (window.ALERTE_AUTH && CFG.cognitoClientId) {
+      try {
+        window.ALERTE_SESSION = await window.ALERTE_AUTH.ensureSession();
+      } catch (err) {
+        document.body.classList.remove("auth-pending");
+        showFormFeedback(err.message || "Autentificarea nu a reușit.", true);
+        bindEvents();
+        return;
+      }
+      if (!window.ALERTE_SESSION) return;
+      const email = window.ALERTE_AUTH.emailFrom(window.ALERTE_SESSION);
+      if (email) state.subscription.email = email;
+    }
+
+    document.body.classList.remove("auth-pending");
+
     const local = loadLocalSubscription();
     if (local) {
-      state.subscription = local;
+      state.subscription = { ...local, email: state.subscription.email || local.email };
     }
 
     await tryFetchFromApi();

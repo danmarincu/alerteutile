@@ -145,6 +145,12 @@ a:hover {
   background: rgba(255, 255, 255, 0.06);
 }
 
+body.auth-pending .header,
+body.auth-pending .main,
+body.auth-pending .footer {
+  visibility: hidden;
+}
+
 .user-pill {
   display: inline-flex;
   align-items: center;
@@ -156,6 +162,22 @@ a:hover {
   font-size: 13px;
   font-weight: 700;
   color: var(--muted);
+}
+
+.user-pill__logout {
+  border: 0;
+  border-left: 1px solid var(--line);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  padding: 0 0 0 8px;
+}
+
+.user-pill__logout:hover {
+  color: var(--accent, #7dd3fc);
 }
 
 .status-dot {
