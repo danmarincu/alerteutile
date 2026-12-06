@@ -11,3 +11,5 @@ build/
 tmp/
 preview_digest.html
 .env
+infra/backend/client_secret_1026299992456-h74etnddm3oj5e3488v482f2ract6ruq.apps.googleusercontent.com.json
+infra/backend/client_secret.json

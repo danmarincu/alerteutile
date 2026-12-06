@@ -130,6 +130,12 @@ class ProjectItem:
             "enriched": self.enriched,
         }
 
+    def to_public_dict(self) -> dict[str, Any]:
+        item = self.to_dynamo_item()
+        for key in ("pk", "sk", "gsi1pk", "gsi1sk", "raw_text"):
+            item.pop(key, None)
+        return item
+
     @classmethod
     def from_dynamo_item(cls, data: dict[str, Any]) -> ProjectItem:
         docs = [DocumentLink.from_dict(d) for d in data.get("documents", [])]
@@ -181,6 +187,9 @@ class Subscriber:
     sectors: list[str] = field(default_factory=lambda: ["ALL"])
     project_types: list[str] = field(default_factory=lambda: ["ALL"])
     keywords: list[str] = field(default_factory=list)
+    domain: str = "urbanism"
+    city: str = "bucuresti"
+    updated_at: str = ""
 
     @classmethod
     def from_dynamo_item(cls, data: dict[str, Any]) -> Subscriber:
@@ -191,6 +200,9 @@ class Subscriber:
             sectors=[str(s) for s in data.get("sectors", ["ALL"])],
             project_types=[str(t) for t in data.get("project_types", ["ALL"])],
             keywords=[str(k) for k in data.get("keywords", []) if str(k).strip()],
+            domain=str(data.get("domain") or "urbanism"),
+            city=str(data.get("city") or "bucuresti"),
+            updated_at=str(data.get("updated_at", "")),
         )
 
     def to_dynamo_item(self) -> dict[str, Any]:
@@ -201,8 +213,15 @@ class Subscriber:
             "sectors": self.sectors or ["ALL"],
             "project_types": self.project_types or ["ALL"],
             "keywords": self.keywords,
-            "updated_at": utc_now_iso(),
+            "domain": self.domain or "urbanism",
+            "city": self.city or "bucuresti",
+            "updated_at": self.updated_at or utc_now_iso(),
         }
+
+    def to_public_dict(self) -> dict[str, Any]:
+        item = self.to_dynamo_item()
+        item["updated_at"] = self.updated_at
+        return item
 
     def matches(self, project: ProjectItem) -> bool:
         if not self.active:

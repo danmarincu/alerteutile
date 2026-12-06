@@ -1,10 +1,23 @@
 AWSTemplateFormatVersion: '2010-09-09'
 Transform: AWS::Serverless-2016-10-31
-Description: Urbanism Bucuresti MVP - serverless collector, Bedrock enricher, and SES email notifier.
+Description: >-
+  Urbanism Bucuresti - collector, SES notifier, Cognito user pool with Google
+  IdP, and HTTP API on api.alerteutile.ro.
 
 Metadata:
   AWSToolsMetrics:
     AWSAgentToolkit: aws-cloudformation@3
+  com.aws.cloudformation.Context:
+    arch: Scheduler -> Collector -> DynamoDB -> Notifier; SPA -> Cognito Google -> HTTP API JWT -> ApiFunction -> same tables
+    must:
+      - user pool only, no identity pool
+      - SPA app client has no secret; OAuth code + PKCE; refresh rotation + token revocation on
+      - Google client_secret only via Secrets Manager dynamic reference
+      - API identity is the JWT email claim, never the request body
+    ref:
+      - at: AGENTS.md
+        has: roadmap and live stack notes
+        scope: project
 
 Parameters:
   SenderEmail:
@@ -51,6 +64,43 @@ Parameters:
       - "true"
       - "false"
     Description: If true, Notifier logs outgoing digests without calling SES SendEmail.
+  HostedZoneId:
+    Type: String
+    Description: Route 53 hosted zone ID for alerteutile.ro. Used for the api.alerteutile.ro certificate and alias.
+    AllowedPattern: "^Z[A-Z0-9]+$"
+  ApiDomainName:
+    Type: String
+    Default: api.alerteutile.ro
+    Description: Regional custom domain for the HTTP API. Certificate is created in this region.
+  SpaOrigin:
+    Type: String
+    Default: https://alerteutile.ro
+    Description: Browser origin allowed by CORS and used as the OAuth callback host.
+  CognitoDomainPrefix:
+    Type: String
+    Default: alerteutile
+    AllowedPattern: "^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$"
+    Description: Globally unique Cognito prefix domain. Changing it replaces the domain and the Google redirect URI.
+  GoogleClientId:
+    Type: String
+    Default: 1026299992456-h74etnddm3oj5e3488v482f2ract6ruq.apps.googleusercontent.com
+    Description: Google OAuth client id. Leave empty until the secret exists; the Google IdP is created only when this is set.
+  GoogleOAuthSecretId:
+    Type: String
+    Default: alerteutile/google-oauth
+    Description: Secrets Manager secret id. SecretString JSON key client_secret. Do not put the secret value in this template.
+  CallbackUrls:
+    Type: CommaDelimitedList
+    Default: "https://alerteutile.ro/,http://localhost:8000/,http://localhost:8080/,http://127.0.0.1:8000/,http://127.0.0.1:8080/"
+    Description: Exact OAuth callback URLs for the SPA app client.
+  LogoutUrls:
+    Type: CommaDelimitedList
+    Default: "https://alerteutile.ro/,http://localhost:8000/,http://localhost:8080/,http://127.0.0.1:8000/,http://127.0.0.1:8080/"
+    Description: Exact OAuth logout URLs for the SPA app client.
+  CorsAllowedOrigins:
+    Type: CommaDelimitedList
+    Default: "https://alerteutile.ro,http://localhost:8000,http://localhost:8080,http://127.0.0.1:8000,http://127.0.0.1:8080"
+    Description: Browser origins allowed to call the HTTP API.
 
 Globals:
   Function:
@@ -58,6 +108,9 @@ Globals:
     Architectures:
       - arm64
     Tracing: Active
+
+Conditions:
+  HasGoogleIdP: !Not [!Equals [!Ref GoogleClientId, ""]]
 
 Resources:
   ProjectsTable:
@@ -234,6 +287,276 @@ Resources:
         DeadLetterConfig:
           Arn: !GetAtt SchedulerDeadLetterQueue.Arn
 
+  UserPool:
+    Type: AWS::Cognito::UserPool
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: Google-only directory for the SPA. Essentials tier includes managed login. Self-signup stays off so password accounts are not created.
+        must:
+          - UserPoolTier ESSENTIALS
+          - no identity pool
+          - DeletionProtection ACTIVE
+        mutable: must-never-change
+        mutability:
+          UserPoolTier: change-with-constraints
+    Properties:
+      UserPoolName: !Sub ${AWS::StackName}-users
+      UserPoolTier: ESSENTIALS
+      DeletionProtection: ACTIVE
+      UsernameConfiguration:
+        CaseSensitive: false
+      AdminCreateUserConfig:
+        AllowAdminCreateUserOnly: true
+      AccountRecoverySetting:
+        RecoveryMechanisms:
+          - Name: admin_only
+            Priority: 1
+      Policies:
+        PasswordPolicy:
+          MinimumLength: 12
+          RequireLowercase: true
+          RequireNumbers: true
+          RequireSymbols: true
+          RequireUppercase: true
+      MfaConfiguration: "OFF"
+
+  UserPoolDomain:
+    Type: AWS::Cognito::UserPoolDomain
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: prefix domain with managed login v2. Custom auth domain would need a us-east-1 cert the pool does not have.
+        must:
+          - ManagedLoginVersion 2
+          - prefix must stay stable because Google redirect URI is derived from it
+        mutable: must-never-change
+    Properties:
+      UserPoolId: !Ref UserPool
+      Domain: !Ref CognitoDomainPrefix
+      ManagedLoginVersion: 2
+
+  GoogleIdentityProvider:
+    Type: AWS::Cognito::UserPoolIdentityProvider
+    Condition: HasGoogleIdP
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: Google is the only social IdP. Secret resolves at deploy from Secrets Manager and is not stored in the template.
+        must:
+          - client_secret is a secretsmanager dynamic reference
+          - map email, name, and email_verified
+        mutable: change-with-constraints
+    Properties:
+      UserPoolId: !Ref UserPool
+      ProviderName: Google
+      ProviderType: Google
+      AttributeMapping:
+        email: email
+        name: name
+        email_verified: email_verified
+      ProviderDetails:
+        client_id: !Ref GoogleClientId
+        client_secret: !Sub "{{resolve:secretsmanager:${GoogleOAuthSecretId}:SecretString:client_secret}}"
+        authorize_scopes: email profile openid
+
+  UserPoolClient:
+    Type: AWS::Cognito::UserPoolClient
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: public SPA client. Authorization code only, so the browser uses PKCE and never holds a client secret.
+        must:
+          - GenerateSecret false
+          - AllowedOAuthFlows code only
+          - EnableTokenRevocation true
+          - RefreshTokenRotation ENABLED
+          - SupportedIdentityProviders is Google when the IdP exists, otherwise COGNITO
+        mutable: change-with-constraints
+    Properties:
+      UserPoolId: !Ref UserPool
+      # Ref inside the true branch orders this client after the Google IdP when that IdP exists.
+      # DependsOn is not used: cfn-lint E3005 rejects a hard dependency on a conditional resource.
+      ClientName: !If
+        - HasGoogleIdP
+        - !Sub "${AWS::StackName}-spa-${GoogleIdentityProvider}"
+        - !Sub "${AWS::StackName}-spa"
+      GenerateSecret: false
+      AllowedOAuthFlowsUserPoolClient: true
+      AllowedOAuthFlows:
+        - code
+      AllowedOAuthScopes:
+        - openid
+        - email
+        - profile
+      SupportedIdentityProviders: !If
+        - HasGoogleIdP
+        - [Google]
+        - [COGNITO]
+      CallbackURLs: !Ref CallbackUrls
+      LogoutURLs: !Ref LogoutUrls
+      DefaultRedirectURI: !Sub "${SpaOrigin}/"
+      ExplicitAuthFlows:
+        - ALLOW_REFRESH_TOKEN_AUTH
+      PreventUserExistenceErrors: ENABLED
+      EnableTokenRevocation: true
+      RefreshTokenRotation:
+        Feature: ENABLED
+        RetryGracePeriodSeconds: 10
+      AccessTokenValidity: 60
+      IdTokenValidity: 60
+      RefreshTokenValidity: 30
+      TokenValidityUnits:
+        AccessToken: minutes
+        IdToken: minutes
+        RefreshToken: days
+
+  SpaManagedLoginBranding:
+    Type: AWS::Cognito::ManagedLoginBranding
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: CLI and CloudFormation do not attach a default style. Managed login v2 stays blank until this resource exists.
+        must:
+          - UseCognitoProvidedValues true
+          - omit Settings and Assets
+        mutable: free-to-tune
+    Properties:
+      UserPoolId: !Ref UserPool
+      ClientId: !Ref UserPoolClient
+      UseCognitoProvidedValues: true
+
+  ApiCertificate:
+    Type: AWS::CertificateManager::Certificate
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: HTTP API custom domains need a regional cert. The site cert is in us-east-1 for CloudFront and cannot be reused here.
+        must:
+          - DNS validation in the existing hosted zone
+          - same region as the API
+        mutable: must-never-change
+        mutability:
+          DomainName: must-never-change
+    Properties:
+      DomainName: !Ref ApiDomainName
+      ValidationMethod: DNS
+      DomainValidationOptions:
+        - DomainName: !Ref ApiDomainName
+          HostedZoneId: !Ref HostedZoneId
+
+  HttpApiAccessLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /aws/apigateway/${AWS::StackName}-http-api
+      RetentionInDays: 30
+
+  HttpApi:
+    Type: AWS::Serverless::HttpApi
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: HTTP API is the front door because it has a native JWT authorizer and a lower request price than REST. The SPA distribution rewrites 403 and 404 to HTML, so the API is not mounted on that CloudFront behavior.
+        must:
+          - JWT authorizer issuer is the user pool and audience is the SPA client id
+          - default authorizer on every route
+          - CORS origins are an explicit list
+          - TLS_1_2 on the custom domain
+        mutable: change-with-constraints
+    Properties:
+      Name: !Sub ${AWS::StackName}-http
+      Description: Authenticated read of recent projects and write of the caller subscription.
+      StageName: $default
+      FailOnWarnings: true
+      AccessLogSettings:
+        DestinationArn: !GetAtt HttpApiAccessLogGroup.Arn
+        Format: '{"requestId":"$context.requestId","ip":"$context.identity.sourceIp","route":"$context.routeKey","status":"$context.status","authorizerError":"$context.authorizer.error"}'
+      DefaultRouteSettings:
+        ThrottlingBurstLimit: 20
+        ThrottlingRateLimit: 10
+      CorsConfiguration:
+        AllowOrigins: !Ref CorsAllowedOrigins
+        AllowMethods:
+          - GET
+          - PUT
+          - OPTIONS
+        AllowHeaders:
+          - Authorization
+          - Content-Type
+          - Accept
+        MaxAge: 600
+      Auth:
+        DefaultAuthorizer: CognitoJwt
+        Authorizers:
+          CognitoJwt:
+            IdentitySource: $request.header.Authorization
+            JwtConfiguration:
+              issuer: !Sub https://cognito-idp.${AWS::Region}.amazonaws.com/${UserPool}
+              audience:
+                - !Ref UserPoolClient
+      Domain:
+        DomainName: !Ref ApiDomainName
+        CertificateArn: !Ref ApiCertificate
+        EndpointConfiguration: REGIONAL
+        SecurityPolicy: TLS_1_2
+        Route53:
+          HostedZoneId: !Ref HostedZoneId
+          IpV6: true
+
+  ApiFunction:
+    Type: AWS::Serverless::Function
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: Event Function on On-Demand. Reads projects and writes only the row for the verified JWT email.
+        must:
+          - subscribers IAM is GetItem and PutItem only
+          - handler ignores email in the body
+        mutable: free-to-tune
+        mutability:
+          Timeout: change-with-constraints
+    Properties:
+      CodeUri: ../../src/
+      Handler: api.handler.lambda_handler
+      Description: Returns recent urbanism projects and updates the signed-in subscriber row.
+      MemorySize: 256
+      Timeout: 10
+      Environment:
+        Variables:
+          PROJECTS_TABLE_NAME: !Ref ProjectsTable
+          SUBSCRIBERS_TABLE_NAME: !Ref SubscribersTable
+      Policies:
+        - DynamoDBReadPolicy:
+            TableName: !Ref ProjectsTable
+        - Statement:
+            - Sid: ReadWriteSubscriberByEmailKey
+              Effect: Allow
+              Action:
+                - dynamodb:GetItem
+                - dynamodb:PutItem
+              Resource: !GetAtt SubscribersTable.Arn
+      Events:
+        GetAlerts:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Method: GET
+            Path: /alerts
+            PayloadFormatVersion: "2.0"
+            Auth:
+              Authorizer: CognitoJwt
+        PutSubscription:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Method: PUT
+            Path: /subscription
+            PayloadFormatVersion: "2.0"
+            Auth:
+              Authorizer: CognitoJwt
+
+  ApiLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /aws/lambda/${ApiFunction}
+      RetentionInDays: 30
+
 Outputs:
   ProjectsTableName:
     Description: DynamoDB table storing discovered urbanism projects and source metadata.
@@ -250,3 +573,21 @@ Outputs:
   ScheduleName:
     Description: EventBridge Scheduler name for automatic runs.
     Value: !Ref CollectorSchedule
+  UserPoolId:
+    Description: Cognito user pool id.
+    Value: !Ref UserPool
+  UserPoolClientId:
+    Description: Public SPA app client id. No client secret.
+    Value: !Ref UserPoolClient
+  CognitoHostedUiBaseUrl:
+    Description: Managed login base URL.
+    Value: !Sub https://${CognitoDomainPrefix}.auth.${AWS::Region}.amazoncognito.com
+  GoogleIdpRedirectUri:
+    Description: Authorized redirect URI to register on the Google OAuth client.
+    Value: !Sub https://${CognitoDomainPrefix}.auth.${AWS::Region}.amazoncognito.com/oauth2/idpresponse
+  HttpApiUrl:
+    Description: Default execute-api endpoint. Browser clients should use ApiCustomDomainUrl.
+    Value: !GetAtt HttpApi.ApiEndpoint
+  ApiCustomDomainUrl:
+    Description: Public API origin for the SPA.
+    Value: !Sub https://${ApiDomainName}

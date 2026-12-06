@@ -104,6 +104,13 @@ class SubscribersRepository:
         self._resource = dynamodb_resource or boto3.resource("dynamodb")
         self._table = self._resource.Table(table_name)
 
+    def get_subscriber(self, email: str) -> Subscriber | None:
+        response = self._table.get_item(Key={"email": email.strip().lower()})
+        item = response.get("Item")
+        if not item:
+            return None
+        return Subscriber.from_dynamo_item(item)
+
     def list_active_subscribers(self) -> list[Subscriber]:
         subscribers: list[Subscriber] = []
         client = self._resource.meta.client

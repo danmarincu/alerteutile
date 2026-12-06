@@ -2,7 +2,7 @@
 
 ## Overview
 
-**Urbanism Bucuresti** is a 100% serverless, event-driven application deployed in `eu-central-1` (Frankfurt) via **AWS SAM** (`infra/backend/template.yaml`). It uses **AWS Lambda Event Functions (On-Demand)** on Python 3.14 (`arm64`), **Amazon EventBridge Scheduler**, **Amazon DynamoDB**, **Amazon Bedrock (Converse API)**, and **Amazon SES v2**. Static web hosting for `alerteutile.ro` is managed in a dedicated CloudFormation stack (`infra/frontend/template.yaml` → `alerteutile-frontend`).
+**Urbanism Bucuresti** is a 100% serverless, event-driven application deployed in `eu-central-1` (Frankfurt) via **AWS SAM** (`infra/backend/template.yaml`). It uses **AWS Lambda Event Functions (On-Demand)** on Python 3.14 (`arm64`), **Amazon EventBridge Scheduler**, **Amazon DynamoDB**, **Amazon Bedrock (Converse API)**, **Amazon SES v2**. The backend template also defines **Amazon Cognito** (user pool only) and an **API Gateway HTTP API** at `https://api.alerteutile.ro`; that change is not live until `sam deploy`. Static web hosting for `alerteutile.ro` is managed in a dedicated CloudFormation stack (`infra/frontend/template.yaml` → `alerteutile-frontend`). The API is a separate hostname, not a path on the site distribution.
 
 ```mermaid
 flowchart LR
@@ -18,6 +18,18 @@ flowchart LR
     SubsDB[("DynamoDB<br/>SubscribersTable")] -->|"Scan active"| Notifier
     Notifier -->|"SendEmail HTML + Text"| SES["Amazon SES v2<br/>Verified domain"]
     SES --> Inbox["Subscriber Inbox"]
+```
+
+The signed-in read path is separate from collection:
+
+```mermaid
+flowchart LR
+    Browser["SPA alerteutile.ro"] -->|"Authorization code + PKCE"| Cognito["Cognito managed login v2<br/>Google IdP"]
+    Cognito -->|"ID token"| Browser
+    Browser -->|"GET /alerts and PUT /subscription"| Api["HTTP API<br/>api.alerteutile.ro"]
+    Api -->|"JWT authorizer"| ApiFn["ApiFunction<br/>Python 3.14 / arm64 / 256 MB"]
+    ApiFn -->|"Query GSI1"| ProjectsDB
+    ApiFn -->|"GetItem / PutItem own row"| SubsDB
 ```
 
 ## Components
@@ -76,9 +88,19 @@ Both tables use `PAY_PER_REQUEST` billing, server-side encryption (`SSEEnabled: 
 
 #### `SubscribersTable`
 - **Primary Key:** `email` (String, HASH, normalized lowercase)
-- **Attributes:** `name`, `active` (bool), `sectors` (list, e.g. `["ALL"]` or `["Sector 1", "PMB"]`), `project_types` (list, e.g. `["ALL"]` or `["PUD", "PUZ"]`), `keywords` (list of strings), `updated_at`.
+- **Attributes:** `name`, `active` (bool), `sectors` (list, e.g. `["ALL"]` or `["Sector 1", "PMB"]`), `project_types` (list, e.g. `["ALL"]` or `["PUD", "PUZ"]`), `keywords` (list of strings), `domain` (default `urbanism`), `city` (default `bucuresti`), `updated_at`.
 
-### 6. Deployment Storage (Amazon S3)
+### 6. Cognito and HTTP API
+- **User pool only.** No identity pool. Feature plan `ESSENTIALS`. Self-service sign-up is disabled (`AllowAdminCreateUserOnly`). Google federation still creates the user on first sign-in.
+- **SPA app client:** `GenerateSecret: false`, OAuth flow `code` (PKCE), scopes `openid email profile`, token revocation on, refresh token rotation on (10s retry grace). Access and ID tokens last 60 minutes. Refresh tokens last 30 days.
+- **Managed login v2** on prefix domain `alerteutile` (`https://alerteutile.auth.eu-central-1.amazoncognito.com`). A `ManagedLoginBranding` resource with `UseCognitoProvidedValues: true` is required; the console would create that style automatically, CloudFormation does not.
+- **Google IdP** maps `email`, `name`, and `email_verified`. The client secret is `{{resolve:secretsmanager:alerteutile/google-oauth:SecretString:client_secret}}`. The resource is omitted until parameter `GoogleClientId` is set, so the first deploy can create the pool and print `GoogleIdpRedirectUri` before the Google client exists.
+- **HTTP API** (`AWS::Serverless::HttpApi`) in front of `ApiFunction` (Event Functions, On-Demand). A Function URL was not used because the API has two routes and needs a native JWT authorizer. REST API was not used because this API does not need WAF, usage plans, or request validators; HTTP API is the lower-cost choice. Stage throttle is 10 rps, burst 20.
+- **JWT authorizer:** issuer `https://cognito-idp.eu-central-1.amazonaws.com/<userPoolId>`, audience = app client id. The Lambda reads `email` from the **ID token**. An access token has no email claim.
+- **Routes:** `GET /alerts` returns the caller profile, recent projects (no `raw_text`), and the sector catalog. `PUT /subscription` writes only the row whose key is the verified email claim.
+- **Custom domain:** `api.alerteutile.ro` with a regional ACM certificate in `eu-central-1` and a Route 53 alias. The site CloudFront distribution is not an API origin: its custom error responses turn `403` and `404` into `/error.html`, and the default cache behavior allows only `GET` and `HEAD`.
+
+### 7. Deployment Storage (Amazon S3)
 The application does **not** use S3 at runtime (no PDFs or HTML snapshots are archived in S3). `samconfig.toml` sets `resolve_s3 = true` purely so AWS SAM CLI can upload the packaged Lambda `.zip` artifact and transformed CloudFormation template during `sam deploy`.
 
 ## Security & Observability
@@ -86,8 +108,9 @@ The application does **not** use S3 at runtime (no PDFs or HTML snapshots are ar
 - **Least-privilege IAM:**
   - `CollectorFunction`: DynamoDB CRUD on `ProjectsTable` only; `lambda:InvokeFunction` on `NotifierFunction` only; `bedrock:InvokeModel` scoped to the account's inference profiles and EU foundation model ARNs (`eu-central-1`, `eu-west-1`, `eu-west-3`, `eu-north-1`) for `amazon.nova-*` and `anthropic.claude-*`.
   - `NotifierFunction`: DynamoDB Read on `ProjectsTable` and `SubscribersTable` only; `ses:SendEmail` / `ses:SendRawEmail` scoped to account SES identities and configuration sets.
+  - `ApiFunction`: DynamoDB read on `ProjectsTable`; `dynamodb:GetItem` and `dynamodb:PutItem` on `SubscribersTable` only. The function can address any email key, so the handler must keep using the JWT email.
 - **No PII in Logs:** `NotifierFunction` never logs email addresses or message bodies to CloudWatch Logs; only counts, message IDs, and error codes are logged.
-- **Log Retention:** Both Lambda CloudWatch Log Groups (`CollectorLogGroup`, `NotifierLogGroup`) explicitly set `RetentionInDays: 30`.
+- **Log Retention:** Lambda and HTTP API access log groups set `RetentionInDays: 30`. `ApiFunction` logs the route and status code only, not the email or token.
 - **SES Sandbox Behavior:** While `ProductionAccessEnabled` is `false` on the AWS account, SES can only deliver to (1) individually verified email identities, (2) the Amazon SES mailbox simulator, or (3) any email address at a verified domain in the account (e.g., `*@danmarincu.com` in `eu-central-1`).
 
 ## Estimated Monthly Cost (`eu-central-1`)

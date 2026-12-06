@@ -54,7 +54,12 @@ Persistent project context for AI coding sessions. Automatically survives reposi
   - `NotifierFunction` (256 MB, 60s timeout; sends 1 consolidated HTML + text email per active subscriber via SES v2).
   - `CollectorSchedule` (`cron(30 8,16 * * ? *)`, `Europe/Bucharest`, `ENABLED`) + `SchedulerDeadLetterQueue`.
   - `ProjectsTable` (`pk = source_id`, `sk = item_key`, `GSI1` on `gsi1pk = "PROJECT"` / `gsi1sk = discovered_at#source_id#item_key`, plus `META#<source_id>` / `STATE` rows).
-  - `SubscribersTable` (`email` PK, `name`, `active`, `sectors`, `project_types`, `keywords`, `updated_at`).
+  - `SubscribersTable` (`email` PK, `name`, `active`, `sectors`, `project_types`, `keywords`, `updated_at`). The template also writes `domain` and `city` once `ApiFunction` is deployed.
+- **In the template, not deployed yet:**
+  - `UserPool` (Essentials, no identity pool, self-signup off) + public SPA app client (no secret, OAuth code, refresh rotation, token revocation) + prefix domain `alerteutile` with managed login v2 and a Cognito-provided branding style.
+  - `GoogleIdentityProvider` is created only when `GoogleClientId` is non-empty. `client_secret` resolves from Secrets Manager secret `alerteutile/google-oauth` (`SecretString` JSON key `client_secret`). Attribute map: `email`, `name`, `email_verified`.
+  - `HttpApi` (`api.alerteutile.ro`, regional ACM cert in `eu-central-1`, JWT authorizer, CORS for the SPA origin) and `ApiFunction` (`GET /alerts`, `PUT /subscription`). The signed-in email comes from the ID token claim, not the request body.
+  - API hostname decision: `api.alerteutile.ro`, not CloudFront `/api/*`. The site distribution rewrites origin `403`/`404` to `/error.html` and its default behavior allows only `GET`/`HEAD`.
 - **Bedrock Enricher (`src/collector/enricher.py`):**
   - Model: `global.amazon.ergo-1.0` inference profile.
   - Known constraints: do **not** pass `temperature` (unsupported by `amazon.ergo-1.0`), keep `maxTokens >= 1536`, and pass `additionalModelRequestFields={"reasoningConfig": {"type": "disabled"}}` for `ergo` models so reasoning tokens do not exhaust output tokens.
@@ -66,17 +71,11 @@ Persistent project context for AI coding sessions. Automatically survives reposi
 
 Continue in this order unless the user directs otherwise:
 
-1. **Amazon Cognito User Pool + Google as IdP (`eu-central-1`):**
-   - Use **User Pool** only (no Identity Pool).
-   - **SPA public App Client** with **no client secret**, **Authorization Code + PKCE** (`code`), scopes `openid email profile`, token revocation + refresh token rotation enabled.
-   - **Managed Login v2** (`ManagedLoginVersion: 2`) — remember CLI/CFN requires creating a Managed Login branding style per app client.
-   - Google OAuth client (`Authorized redirect URI`: `https://<cognito-domain>/oauth2/idpresponse`); store Google `client_secret` in **AWS Secrets Manager** (never hardcode in templates or CLI history).
-   - Attribute mapping: `email`, `name`, `email_verified`.
-2. **Backend HTTP API (`API Gateway HTTP API v2` + Cognito JWT Authorizer + Lambda):**
-   - Preferred over Lambda Function URL or direct browser-to-DynamoDB Identity Pool for native JWT verification and low cost.
-   - Routes: `GET /alerts` (reads recent projects from `ProjectsTable` + subscriber profile from `SubscribersTable`) and `PUT /subscription` (updates only the authenticated user's row using verified JWT claim `email`).
-   - Decide whether to expose via `api.alerteutile.ro` or behind CloudFront `/api/*`.
-3. **Frontend Live Integration (`frontend/config.js` & `frontend/app.js`):**
+1. **Deploy the Cognito + HTTP API change** (template is in `infra/backend/template.yaml`; do not treat it as live until `sam deploy` succeeds):
+   - Create the Google OAuth client with redirect URI `https://alerteutile.auth.eu-central-1.amazoncognito.com/oauth2/idpresponse` (output `GoogleIdpRedirectUri`).
+   - Store `{"client_secret":"..."}` in Secrets Manager as `alerteutile/google-oauth` before setting `GoogleClientId`. A first deploy may omit `GoogleClientId` and add the IdP on the next deploy.
+   - `cd infra/backend && sam build && sam deploy` (confirm the changeset; do not skip it).
+2. **Frontend Live Integration (`frontend/config.js` & `frontend/app.js`):**
    - Add Google sign-in/sign-out (PKCE flow targeting Cognito `/oauth2/authorize?identity_provider=Google...` + `/oauth2/token`).
    - Populate `apiBaseUrl` in `frontend/config.js` so `app.js` switches automatically from static `localStorage` mode to live DynamoDB via the authenticated HTTP API.
 
