@@ -95,7 +95,7 @@ Resources:
     UpdateReplacePolicy: Retain
     Metadata:
       com.aws.cloudformation.Context:
-        why: HTTPS CDN for static frontend; DefaultRootObject=index.html required for S3 REST + OAC apex routing
+        why: HTTPS CDN for static frontend; DefaultRootObject=index.html required for S3 REST + OAC apex routing; map both 403 and 404 to /error.html since private S3 OAC without ListBucket returns 403 for missing keys
         must:
           - ViewerProtocolPolicy=redirect-to-https & TLSv1.2_2021
           - ACM cert MUST be in us-east-1
@@ -106,6 +106,10 @@ Resources:
           - !Ref DomainName
         Comment: ''
         CustomErrorResponses:
+          - ErrorCachingMinTTL: 10
+            ErrorCode: 403
+            ResponseCode: 404
+            ResponsePagePath: /error.html
           - ErrorCachingMinTTL: 10
             ErrorCode: 404
             ResponseCode: 404
