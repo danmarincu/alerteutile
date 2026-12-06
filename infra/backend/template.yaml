@@ -369,6 +369,7 @@ Resources:
           - AllowedOAuthFlows code only
           - EnableTokenRevocation true
           - RefreshTokenRotation ENABLED
+          - ExplicitAuthFlows must not include ALLOW_REFRESH_TOKEN_AUTH while rotation is on
           - SupportedIdentityProviders is Google when the IdP exists, otherwise COGNITO
         mutable: change-with-constraints
     Properties:
@@ -395,7 +396,7 @@ Resources:
       LogoutURLs: !Ref LogoutUrls
       DefaultRedirectURI: !Sub "${SpaOrigin}/"
       ExplicitAuthFlows:
-        - ALLOW_REFRESH_TOKEN_AUTH
+        - ALLOW_USER_AUTH
       PreventUserExistenceErrors: ENABLED
       EnableTokenRevocation: true
       RefreshTokenRotation:
