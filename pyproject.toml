@@ -1,7 +1,7 @@
 [project]
-name = "urbanism-bucuresti"
+name = "alerteutile"
 version = "0.1.0"
-description = "Serverless urbanism monitoring and AI-enriched email alerts for Bucharest (PMB and Sectors 1-4)."
+description = "Useful alerts for companies: urbanism, finance, law, etc."
 requires-python = ">=3.12"
 dependencies = [
     "beautifulsoup4>=4.12.3,<5.0.0",
