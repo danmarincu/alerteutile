@@ -153,9 +153,8 @@
             </div>
           </div>
 
-          <div class="grid grid--2">
-            <div class="panel">
-              <form id="preferencesForm" class="form" novalidate>
+          <div class="panel">
+            <form id="preferencesForm" class="form" novalidate>
                 <div id="formFeedback" class="alert-banner" role="status" aria-live="polite"></div>
 
                 <div class="form-row">
@@ -230,21 +229,6 @@
                   </p>
                 </div>
               </form>
-            </div>
-
-            <aside class="panel">
-              <h3>Structura abonamentului</h3>
-              <p class="muted">
-                Acesta este obiectul de preferințe compatibil cu tabela DynamoDB <code>SubscribersTable</code> din
-                backend-ul AWS.
-              </p>
-              <pre class="code-box" id="dynamoPayloadPreview"></pre>
-              <div class="hint">
-                <strong>Publicare pe S3:</strong> încarcă fișierele din <code>frontend/</code> într-un bucket S3.
-                Când adaugi un endpoint API Gateway + Lambda, completează <code>apiBaseUrl</code> în
-                <code>frontend/config.js</code> pentru citire și salvare live din DynamoDB.
-              </div>
-            </aside>
           </div>
         </div>
       </section>

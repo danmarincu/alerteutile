@@ -515,24 +515,6 @@
     });
   }
 
-  function renderDynamoPreview() {
-    const pre = document.getElementById("dynamoPayloadPreview");
-    if (!pre) return;
-    const sub = state.subscription;
-    const payload = {
-      email: sub.email,
-      name: sub.name,
-      active: sub.active,
-      domain: sub.domain,
-      city: sub.city,
-      sectors: sub.sectors,
-      project_types: sub.project_types,
-      keywords: sub.keywords,
-      updated_at: sub.updated_at,
-    };
-    pre.textContent = JSON.stringify(payload, null, 2);
-  }
-
   function showFormFeedback(message, isError = false) {
     const banner = document.getElementById("formFeedback");
     if (!banner) return;
@@ -637,7 +619,6 @@
         renderProfileCard();
         renderFormCheckboxes();
         renderAlertsList();
-        renderDynamoPreview();
         showFormFeedback("Preferințele au fost resetate la valorile implicite.");
       });
     }
@@ -704,7 +685,6 @@
           state.subscription = updated;
           renderProfileCard();
           renderAlertsList();
-          renderDynamoPreview();
           showFormFeedback(msg, false);
         } catch (err) {
           showFormFeedback(`Eroare la salvare: ${err.message}`, true);
@@ -742,7 +722,6 @@
     renderProfileCard();
     renderFormCheckboxes();
     renderAlertsList();
-    renderDynamoPreview();
     bindEvents();
   }
 
