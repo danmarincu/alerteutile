@@ -238,6 +238,9 @@
     projects: INITIAL_PROJECTS.slice(),
     showAllProjects: false,
     apiConnected: false,
+    alertSort: { key: "published", dir: "desc" },
+    alertFilters: { name: "", sector: "", type: "" },
+    openAlerts: {},
   };
 
   function stripDiacritics(str) {
@@ -358,78 +361,144 @@
     }
   }
 
+  function alertName(item) {
+    return item.address || item.title || "";
+  }
+
+  function publishedStamp(value) {
+    const match = String(value || "").match(/(\d{1,2})[./](\d{1,2})[./](\d{4})/);
+    if (!match) return 0;
+    return Date.UTC(Number(match[3]), Number(match[2]) - 1, Number(match[1]));
+  }
+
+  function sortMark(key) {
+    if (state.alertSort.key !== key) return "";
+    return state.alertSort.dir === "asc" ? " ↑" : " ↓";
+  }
+
+  function columnMatches(value, query) {
+    const needle = stripDiacritics(query).trim();
+    if (!needle) return true;
+    return stripDiacritics(value).includes(needle);
+  }
+
+  function syncSortButtons() {
+    document.querySelectorAll("[data-sort]").forEach((button) => {
+      const key = button.dataset.sort;
+      const label = button.dataset.label || "";
+      button.classList.toggle("is-active", state.alertSort.key === key);
+      button.textContent = `${label}${sortMark(key)}`;
+    });
+  }
+
   function renderAlertsList() {
     const container = document.getElementById("alertsList");
     const countEl = document.getElementById("alertsCount");
     if (!container) return;
 
     const matched = state.projects.filter((p) => matchesSubscription(p, state.subscription));
-    const items = state.showAllProjects ? state.projects : matched;
+    const pool = state.showAllProjects ? state.projects : matched;
+    const filters = state.alertFilters;
+    const searching = [filters.name, filters.sector, filters.type].some((value) => value.trim());
+    const items = pool
+      .filter(
+        (item) =>
+          columnMatches(alertName(item), filters.name) &&
+          columnMatches(item.sector, filters.sector) &&
+          columnMatches(item.project_type, filters.type)
+      )
+      .slice();
+    const direction = state.alertSort.dir === "asc" ? 1 : -1;
+    items.sort((left, right) => {
+      if (state.alertSort.key === "name") {
+        return alertName(left).localeCompare(alertName(right), "ro") * direction;
+      }
+      const byDate = (publishedStamp(left.published_date) - publishedStamp(right.published_date)) * direction;
+      if (byDate !== 0) return byDate;
+      return alertName(left).localeCompare(alertName(right), "ro");
+    });
+
+    syncSortButtons();
 
     if (countEl) {
-      countEl.textContent = state.showAllProjects
-        ? `Afișate toate ${items.length} proiecte recente din baseline (${matched.length} potrivesc filtrele curente)`
-        : `${matched.length} din ${state.projects.length} proiecte recente potrivesc filtrele tale`;
+      if (searching) {
+        countEl.textContent = `${items.length} din ${pool.length} alerte afișate după căutare`;
+      } else {
+        countEl.textContent = state.showAllProjects
+          ? `Afișate toate ${pool.length} proiecte recente din baseline (${matched.length} potrivesc filtrele curente)`
+          : `${matched.length} din ${state.projects.length} proiecte recente potrivesc filtrele tale`;
+      }
     }
 
     if (!items.length) {
       container.innerHTML = `
         <div class="empty-state">
-          Nu există alerte recente care să corespundă filtrelor curente.
-          Modifică sectoarele, tipurile de documente sau cuvintele-cheie din formularul de mai jos.
+          ${
+            searching
+              ? "Niciun rezultat pentru căutarea din tabel."
+              : "Nu există alerte recente pentru sectoarele alese."
+          }
         </div>`;
       return;
     }
 
     container.innerHTML = items
-      .map((item) => {
-        const heading = item.address || item.title;
-        const heightPill = item.height_regime
-          ? `<li>${escapeHtml(item.height_regime)}</li>`
-          : "";
-        const metaParts = [];
-        if (item.published_date) metaParts.push(`Publicat: ${escapeHtml(item.published_date)}`);
-        if (item.deadline_date) metaParts.push(`Termen observații: ${escapeHtml(item.deadline_date)}`);
+        .map((item) => {
+          const heading = alertName(item);
+          const key = `${item.source_id || ""}:${item.item_key || heading}`;
+          const open = Boolean(state.openAlerts[key]);
+          const heightPill = item.height_regime
+            ? `<li>${escapeHtml(item.height_regime)}</li>`
+            : "";
+          const docLinks = (item.documents || [])
+            .slice(0, 2)
+            .map(
+              (doc) =>
+                `<a href="${escapeHtml(doc.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(
+                  doc.label
+                )}</a>`
+            )
+            .join("");
+          const sourceLink = item.source_url
+            ? `<a class="link--subtle" href="${escapeHtml(
+                item.source_url
+              )}" target="_blank" rel="noopener noreferrer">Pagina sursă</a>`
+            : "";
+          const tagPills = (item.tags || [])
+            .slice(0, 4)
+            .map((t) => `<li>#${escapeHtml(t)}</li>`)
+            .join("");
+          const deadline = item.deadline_date
+            ? `<span>Termen observații: ${escapeHtml(item.deadline_date)}</span>`
+            : "";
 
-        const docLinks = (item.documents || [])
-          .slice(0, 2)
-          .map(
-            (doc) =>
-              `<a href="${escapeHtml(doc.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(
-                doc.label
-              )}</a>`
-          )
-          .join("");
-
-        const sourceLink = item.source_url
-          ? `<a class="link--subtle" href="${escapeHtml(
-              item.source_url
-            )}" target="_blank" rel="noopener noreferrer">Pagina sursă</a>`
-          : "";
-
-        const tagPills = (item.tags || [])
-          .slice(0, 4)
-          .map((t) => `<li>#${escapeHtml(t)}</li>`)
-          .join("");
-
-        return `
-          <article class="tile">
-            <div class="tile__top">
+          return `
+          <article class="alert-row ${open ? "is-open" : ""}">
+            <button class="alert-row__summary" type="button" data-expand="${escapeHtml(key)}" aria-expanded="${open}">
+              <span class="alert-row__title">${escapeHtml(heading)}</span>
+              <span class="alert-row__meta alert-row__date">${escapeHtml(item.published_date || "fără dată")}</span>
+              <span class="alert-row__meta alert-row__sector">${escapeHtml(item.sector || "")}</span>
+              <span class="alert-row__meta alert-row__type">${escapeHtml(item.project_type || "")}</span>
+              <span class="alert-row__chevron" aria-hidden="true"></span>
+            </button>
+            <div class="alert-row__detail" ${open ? "" : "hidden"}>
+              <h3>${escapeHtml(item.title || heading)}</h3>
+              <p>${escapeHtml(item.summary || "")}</p>
+              <div class="tile__meta">
+                <span>Publicat: ${escapeHtml(item.published_date || "fără dată")}</span>
+                ${deadline}
+              </div>
               <ul class="pill-list">
-                <li class="pill--sector">${escapeHtml(item.sector)}</li>
-                <li class="pill--type">${escapeHtml(item.project_type)}</li>
+                <li class="pill--sector">${escapeHtml(item.sector || "")}</li>
+                <li class="pill--type">${escapeHtml(item.project_type || "")}</li>
                 ${heightPill}
+                ${tagPills}
               </ul>
+              <div class="tile__links">${docLinks}${sourceLink}</div>
             </div>
-            <h3>${escapeHtml(heading)}</h3>
-            <p>${escapeHtml(item.summary)}</p>
-            ${metaParts.length ? `<div class="tile__meta">${metaParts.map((m) => `<span>${m}</span>`).join("")}</div>` : ""}
-            ${tagPills ? `<ul class="pill-list">${tagPills}</ul>` : ""}
-            <div class="tile__links">${docLinks}${sourceLink}</div>
-          </article>
-        `;
-      })
-      .join("");
+          </article>`;
+        })
+        .join("");
   }
 
   function renderFormCheckboxes() {
@@ -581,21 +650,102 @@
     };
   }
 
+  const VIEWS = ["alerte", "configurare", "home", "domenii"];
+
+  function currentView() {
+    const hash = (location.hash || "").replace(/^#/, "");
+    return VIEWS.includes(hash) ? hash : "alerte";
+  }
+
+  function showView(name) {
+    const view = VIEWS.includes(name) ? name : "alerte";
+    document.querySelectorAll("[data-view]").forEach((section) => {
+      section.hidden = section.dataset.view !== view;
+    });
+    document.querySelectorAll("[data-nav]").forEach((link) => {
+      const active = link.dataset.nav === view;
+      link.classList.toggle("is-active", active);
+      if (active) link.setAttribute("aria-current", "page");
+      else link.removeAttribute("aria-current");
+    });
+  }
+
+  function isNarrow() {
+    return window.matchMedia("(max-width: 980px)").matches;
+  }
+
+  function applySidebar(collapsed) {
+    document.body.classList.toggle("sidebar-collapsed", collapsed);
+    const label = collapsed ? "Arată meniul" : "Ascunde meniul";
+    document.querySelectorAll("[data-sidebar-toggle]").forEach((button) => {
+      button.setAttribute("aria-expanded", String(!collapsed));
+      button.setAttribute("aria-label", label);
+    });
+  }
+
+  function persistSidebar(collapsed) {
+    applySidebar(collapsed);
+    try {
+      localStorage.setItem("alerteutile.sidebar", collapsed ? "collapsed" : "open");
+    } catch (_) {
+      // Ignore.
+    }
+  }
+
   function bindEvents() {
-    const navToggle = document.querySelector(".nav__toggle");
-    const navLinks = document.getElementById("navLinks");
-    if (navToggle && navLinks) {
-      navToggle.addEventListener("click", () => {
-        const open = navLinks.classList.toggle("is-open");
-        navToggle.setAttribute("aria-expanded", String(open));
+    document.querySelectorAll("[data-sidebar-toggle]").forEach((button) => {
+      button.addEventListener("click", () => {
+        persistSidebar(!document.body.classList.contains("sidebar-collapsed"));
       });
-      navLinks.querySelectorAll("a").forEach((link) => {
-        link.addEventListener("click", () => {
-          navLinks.classList.remove("is-open");
-          navToggle.setAttribute("aria-expanded", "false");
-        });
+    });
+
+    const sidebarCollapse = document.getElementById("sidebarCollapse");
+    if (sidebarCollapse) {
+      sidebarCollapse.addEventListener("click", () => persistSidebar(true));
+    }
+
+    document.querySelectorAll("[data-nav]").forEach((link) => {
+      link.addEventListener("click", () => {
+        if (isNarrow()) persistSidebar(true);
+      });
+    });
+
+    window.addEventListener("hashchange", () => showView(currentView()));
+
+    const alertsTable = document.getElementById("alertsTable");
+    if (alertsTable) {
+      alertsTable.addEventListener("click", (event) => {
+        const sortButton = event.target.closest("[data-sort]");
+        if (sortButton) {
+          const key = sortButton.dataset.sort;
+          if (state.alertSort.key === key) {
+            state.alertSort.dir = state.alertSort.dir === "asc" ? "desc" : "asc";
+          } else {
+            state.alertSort = { key, dir: key === "name" ? "asc" : "desc" };
+          }
+          renderAlertsList();
+          return;
+        }
+        const expandButton = event.target.closest("[data-expand]");
+        if (!expandButton) return;
+        const key = expandButton.dataset.expand;
+        state.openAlerts[key] = !state.openAlerts[key];
+        renderAlertsList();
       });
     }
+
+    [
+      ["filterName", "name"],
+      ["filterSector", "sector"],
+      ["filterType", "type"],
+    ].forEach(([id, key]) => {
+      const input = document.getElementById(id);
+      if (!input) return;
+      input.addEventListener("input", () => {
+        state.alertFilters[key] = input.value;
+        renderAlertsList();
+      });
+    });
 
     const showAllToggle = document.getElementById("showAllProjectsToggle");
     if (showAllToggle) {
@@ -621,7 +771,12 @@
     const resetBtn = document.getElementById("resetFormBtn");
     if (resetBtn) {
       resetBtn.addEventListener("click", () => {
-        state.subscription = { ...DEFAULT_SUBSCRIPTION };
+        state.subscription = {
+          ...state.subscription,
+          domain: DEFAULT_SUBSCRIPTION.domain,
+          city: DEFAULT_SUBSCRIPTION.city,
+          sectors: DEFAULT_SUBSCRIPTION.sectors.slice(),
+        };
         try {
           localStorage.removeItem(storageKey());
         } catch (_) {
@@ -630,7 +785,7 @@
         renderProfileCard();
         renderFormCheckboxes();
         renderAlertsList();
-        showFormFeedback("Preferințele au fost resetate la valorile implicite.");
+        showFormFeedback("Domeniul, orașul și sectoarele au fost resetate.");
       });
     }
 
@@ -648,26 +803,10 @@
           form.querySelectorAll("input[name='sectors']:checked")
         ).map((el) => el.value);
 
-        const selectedTypes = Array.from(
-          form.querySelectorAll("input[name='project_types']:checked")
-        ).map((el) => el.value);
-
         if (!selectedSectors.length) {
           showFormFeedback("Selectează cel puțin un sector cu baseline activ.", true);
           return;
         }
-        if (!selectedTypes.length) {
-          showFormFeedback("Selectează cel puțin un tip de proiect / document.", true);
-          return;
-        }
-
-        const rawKeywords = (document.getElementById("fieldKeywords")?.value || "").trim();
-        const keywords = rawKeywords
-          ? rawKeywords
-              .split(",")
-              .map((k) => k.trim())
-              .filter(Boolean)
-          : [];
 
         const sessionEmail =
           window.ALERTE_AUTH && window.ALERTE_SESSION
@@ -684,12 +823,12 @@
           given_name: state.subscription.given_name || "",
           family_name: state.subscription.family_name || "",
           name: state.subscription.name || "",
-          active: Boolean(document.getElementById("fieldActive")?.checked),
+          active: state.subscription.active !== false,
           domain: document.getElementById("fieldDomain")?.value || "urbanism",
           city: document.getElementById("fieldCity")?.value || "bucuresti",
           sectors: selectedSectors,
-          project_types: selectedTypes,
-          keywords,
+          project_types: state.subscription.project_types || [],
+          keywords: state.subscription.keywords || [],
           updated_at: new Date().toISOString().replace(/\.\d{3}Z$/, "Z"),
         };
 
@@ -749,6 +888,17 @@
     }
 
     await tryFetchFromApi();
+    let sidebarCollapsed = isNarrow();
+    try {
+      const storedSidebar = localStorage.getItem("alerteutile.sidebar");
+      if (storedSidebar === "collapsed" || storedSidebar === "open") {
+        sidebarCollapsed = storedSidebar === "collapsed";
+      }
+    } catch (_) {
+      // Ignore.
+    }
+    applySidebar(sidebarCollapsed);
+    showView(currentView());
     renderProfileCard();
     renderFormCheckboxes();
     renderAlertsList();

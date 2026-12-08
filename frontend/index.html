@@ -23,27 +23,59 @@
     <meta property="og:type" content="website" />
   </head>
   <body class="auth-pending">
-    <a class="skip-link" href="#home">Sari la conținut</a>
+    <a class="skip-link" href="#alerte">Sari la conținut</a>
 
-    <header class="header">
-      <div class="container header__inner">
-        <a class="brand" href="#home" aria-label="alerteutile.ro acasă">
-          <span class="brand__dot" aria-hidden="true"></span>
-          <span class="brand__text">alerteutile.ro</span>
-        </a>
-
-        <nav class="nav" aria-label="Principal">
-          <button class="nav__toggle" type="button" aria-expanded="false" aria-controls="navLinks">
-            Meniu
+    <div class="shell">
+      <aside class="sidebar" id="sidebar">
+        <div class="sidebar__toolbar">
+          <button
+            class="nav-toggle"
+            id="sidebarToggleSide"
+            type="button"
+            data-sidebar-toggle
+            aria-expanded="true"
+            aria-controls="sidebar"
+            aria-label="Ascunde meniul"
+          >
+            <svg viewBox="0 0 18 18" width="18" height="18" aria-hidden="true">
+              <rect x="1.75" y="2.25" width="14.5" height="13.5" rx="2" fill="none" stroke="currentColor" stroke-width="1.5"></rect>
+              <path d="M6.5 2.25v13.5" fill="none" stroke="currentColor" stroke-width="1.5"></path>
+            </svg>
           </button>
-          <div class="nav__links" id="navLinks">
-            <a class="nav__link" href="#home">Acasă</a>
-            <a class="nav__link" href="#alerte">Alerte curente</a>
-            <a class="nav__link" href="#configurare">Modifică preferințele</a>
-            <a class="nav__link" href="#domenii">Domenii</a>
-          </div>
+        </div>
+        <div class="sidebar__heading">
+          <a class="sidebar__title" href="#alerte">alerteutile.ro</a>
+          <button class="sidebar-collapse" id="sidebarCollapse" type="button" aria-label="Ascunde meniul">
+            <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+              <path d="M10 3.5 5.5 8 10 12.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"></path>
+            </svg>
+          </button>
+        </div>
+        <nav class="sidebar__nav" aria-label="Principal">
+          <a class="sidebar__link" data-nav="alerte" href="#alerte">Alerte curente</a>
+          <a class="sidebar__link" data-nav="configurare" href="#configurare">Preferințe</a>
+          <a class="sidebar__link" data-nav="home" href="#home">Prezentare</a>
+          <a class="sidebar__link" data-nav="domenii" href="#domenii">Domenii</a>
         </nav>
+      </aside>
 
+      <div class="shell__main">
+    <header class="header">
+      <div class="header__inner">
+        <button
+          class="nav-toggle"
+          id="sidebarToggle"
+          type="button"
+          data-sidebar-toggle
+          aria-expanded="true"
+          aria-controls="sidebar"
+          aria-label="Arată meniul"
+        >
+          <svg viewBox="0 0 18 18" width="18" height="18" aria-hidden="true">
+            <rect x="1.75" y="2.25" width="14.5" height="13.5" rx="2" fill="none" stroke="currentColor" stroke-width="1.5"></rect>
+            <path d="M6.5 2.25v13.5" fill="none" stroke="currentColor" stroke-width="1.5"></path>
+          </svg>
+        </button>
         <div class="user-pill" title="Contul autentificat">
           <span class="status-dot" id="headerStatusDot" aria-hidden="true"></span>
           <span id="headerUserEmail"></span>
@@ -52,8 +84,8 @@
       </div>
     </header>
 
-    <main id="home" class="main">
-      <section class="hero section">
+    <main class="main">
+      <section class="hero section view" data-view="home" id="home" hidden>
         <div class="container hero__grid">
           <div class="hero__copy">
             <p class="eyebrow">Alerte automate pe surse publice • Primul domeniu: Urbanism</p>
@@ -120,7 +152,7 @@
         </div>
       </section>
 
-      <section id="alerte" class="section section--alt">
+      <section id="alerte" class="section section--alt view" data-view="alerte">
         <div class="container">
           <div class="section__head">
             <div>
@@ -137,18 +169,57 @@
             </div>
           </div>
 
-          <div class="cards" id="alertsList"></div>
+          <div class="alert-table" id="alertsTable">
+            <div class="alert-table__head">
+              <button class="sort-btn" type="button" data-sort="name" data-label="Nume">Nume</button>
+              <button class="sort-btn is-active" type="button" data-sort="published" data-label="Data publicării">
+                Data publicării ↓
+              </button>
+              <span>Sector</span>
+              <span>Tip</span>
+              <span></span>
+            </div>
+            <div class="alert-table__filters">
+              <input
+                class="alert-filter"
+                id="filterName"
+                type="search"
+                placeholder="Caută în nume"
+                aria-label="Filtrează după nume"
+                autocomplete="off"
+              />
+              <span class="alert-filter__spacer"></span>
+              <input
+                class="alert-filter"
+                id="filterSector"
+                type="search"
+                placeholder="Sector"
+                aria-label="Filtrează după sector"
+                autocomplete="off"
+              />
+              <input
+                class="alert-filter"
+                id="filterType"
+                type="search"
+                placeholder="Tip"
+                aria-label="Filtrează după tip"
+                autocomplete="off"
+              />
+              <span class="alert-filter__spacer"></span>
+            </div>
+            <div id="alertsList"></div>
+          </div>
         </div>
       </section>
 
-      <section id="configurare" class="section">
+      <section id="configurare" class="section view" data-view="configurare" hidden>
         <div class="container">
           <div class="section__head">
             <div>
               <h2>Modifică preferințele de alertare</h2>
               <p class="section__sub">
-                Alege domeniul, orașul, sectoarele cu baseline activ și tipurile de documente pentru care vrei să
-                primești notificări pe email.
+                Emailul, prenumele și numele vin din cont. Poți alege domeniul, orașul și sectoarele pentru care
+                primești alerte.
               </p>
             </div>
           </div>
@@ -208,31 +279,11 @@
                   <div class="check-grid" id="sectorsCheckboxes"></div>
                 </fieldset>
 
-                <fieldset class="fieldset">
-                  <legend class="fieldset__legend">4. Tipuri de proiecte / documente de interes</legend>
-                  <div class="check-grid" id="typesCheckboxes"></div>
-                </fieldset>
-
-                <label class="field">
-                  <span>5. Cuvinte-cheie opționale (separate prin virgulă)</span>
-                  <input
-                    id="fieldKeywords"
-                    name="keywords"
-                    type="text"
-                    placeholder="Ex. locuinte colective, birouri, hala, showroom (lasă gol pentru toate)"
-                  />
-                </label>
-
-                <label class="toggle-chip" style="justify-self: start;">
-                  <input type="checkbox" id="fieldActive" name="active" checked />
-                  <span>Abonament activ (trimite alerte email la proiectele noi)</span>
-                </label>
-
                 <div class="form__actions">
                   <button class="btn btn--primary" type="submit">Salvează preferințele</button>
                   <button class="btn btn--ghost" type="button" id="resetFormBtn">Resetează</button>
                   <p class="form__note">
-                    Filtrele actualizează imediat lista de alerte curente de mai sus.
+                    Salvarea actualizează lista de alerte după sectoarele alese.
                   </p>
                 </div>
               </form>
@@ -240,7 +291,7 @@
         </div>
       </section>
 
-      <section id="domenii" class="section section--alt">
+      <section id="domenii" class="section section--alt view" data-view="domenii" hidden>
         <div class="container">
           <div class="section__head">
             <div>
@@ -301,10 +352,11 @@
         <div class="footer__links">
           <a href="#alerte">Alerte</a>
           <a href="#configurare">Preferințe</a>
-          <a href="#home">Sus</a>
         </div>
       </div>
     </footer>
+      </div>
+    </div>
 
     <script src="./config.js" defer></script>
     <script src="./auth.js" defer></script>
