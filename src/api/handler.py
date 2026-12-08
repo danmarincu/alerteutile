@@ -18,6 +18,8 @@ MAX_BODY_BYTES = 16_384
 DEFAULT_PROJECT_LIMIT = 30
 MAX_PROJECT_LIMIT = 50
 MAX_NAME_LENGTH = 120
+DEFAULT_SECTORS = ["Sector 3", "Sector 4", "PMB"]
+DEFAULT_PROJECT_TYPES = ["PUD", "PUZ"]
 MAX_KEYWORDS = 20
 MAX_KEYWORD_LENGTH = 80
 
@@ -80,11 +82,11 @@ def handle_event(
 ) -> dict[str, Any]:
     route = str(event.get("routeKey") or "")
     try:
-        email = verified_email(event)
+        caller = verified_caller(event)
         if route == "GET /alerts":
-            body = get_alerts(email, event, projects, subscribers)
+            body = get_alerts(caller, event, projects, subscribers)
         elif route == "PUT /subscription":
-            body = put_subscription(email, event, subscribers)
+            body = put_subscription(caller, event, subscribers)
         else:
             raise RequestError(404, "Rută inexistentă")
         status = 200
@@ -100,7 +102,7 @@ def handle_event(
     return _response(status, payload)
 
 
-def verified_email(event: dict[str, Any]) -> str:
+def verified_caller(event: dict[str, Any]) -> dict[str, str]:
     claims = (
         event.get("requestContext", {})
         .get("authorizer", {})
@@ -115,16 +117,21 @@ def verified_email(event: dict[str, Any]) -> str:
     email = str(claims.get("email", "")).strip().lower()
     if "@" not in email or len(email) > 320:
         raise RequestError(403, "Token fără email")
-    return email
+    given_name, family_name = _person_name(claims)
+    return {
+        "email": email,
+        "given_name": given_name,
+        "family_name": family_name,
+    }
 
 
 def get_alerts(
-    email: str,
+    caller: dict[str, str],
     event: dict[str, Any],
     projects: Any,
     subscribers: Any,
 ) -> dict[str, Any]:
-    subscriber = subscribers.get_subscriber(email)
+    subscriber = _subscriber_with_identity(caller, subscribers, create=True)
     recent = projects.list_recent_projects(limit=_project_limit(event))
     return {
         "subscription": subscriber.to_public_dict() if subscriber else None,
@@ -133,17 +140,85 @@ def get_alerts(
     }
 
 
-def put_subscription(email: str, event: dict[str, Any], subscribers: Any) -> dict[str, Any]:
+def put_subscription(caller: dict[str, str], event: dict[str, Any], subscribers: Any) -> dict[str, Any]:
     payload = _json_body(event)
-    subscriber = _subscriber_from_payload(email, payload)
+    subscriber = _subscriber_from_payload(caller, payload, subscribers)
     subscribers.upsert_subscriber(subscriber)
     return {"subscription": subscriber.to_public_dict()}
 
 
-def _subscriber_from_payload(email: str, payload: dict[str, Any]) -> Subscriber:
-    name = payload.get("name", "")
-    if not isinstance(name, str) or len(name) > MAX_NAME_LENGTH:
-        raise RequestError(400, "Câmp invalid: name")
+def _person_name(claims: dict[str, Any]) -> tuple[str, str]:
+    given_name = _clean_name(claims.get("given_name"))
+    family_name = _clean_name(claims.get("family_name"))
+    if given_name or family_name:
+        return given_name, family_name
+    full_name = _clean_name(claims.get("name"))
+    if not full_name:
+        return "", ""
+    given_name, _, family_name = full_name.partition(" ")
+    return given_name, family_name.strip()
+
+
+def _clean_name(value: Any) -> str:
+    if not isinstance(value, str):
+        return ""
+    return " ".join(value.split())[:MAX_NAME_LENGTH]
+
+
+def _display_name(given_name: str, family_name: str) -> str:
+    return " ".join(part for part in (given_name, family_name) if part)[:MAX_NAME_LENGTH]
+
+
+def _subscriber_with_identity(
+    caller: dict[str, str],
+    subscribers: Any,
+    *,
+    create: bool,
+) -> Subscriber | None:
+    existing = subscribers.get_subscriber(caller["email"])
+    given_name = caller["given_name"]
+    family_name = caller["family_name"]
+    if not given_name and not family_name:
+        return existing
+    display_name = _display_name(given_name, family_name)
+    if existing is None:
+        if not create:
+            return None
+        created = Subscriber(
+            email=caller["email"],
+            name=display_name,
+            given_name=given_name,
+            family_name=family_name,
+            active=True,
+            sectors=list(DEFAULT_SECTORS),
+            project_types=list(DEFAULT_PROJECT_TYPES),
+            updated_at=utc_now_iso(),
+        )
+        subscribers.upsert_subscriber(created)
+        return created
+    if (
+        existing.given_name == given_name
+        and existing.family_name == family_name
+        and existing.name == display_name
+    ):
+        return existing
+    existing.given_name = given_name
+    existing.family_name = family_name
+    existing.name = display_name
+    existing.updated_at = utc_now_iso()
+    subscribers.upsert_subscriber(existing)
+    return existing
+
+
+def _subscriber_from_payload(
+    caller: dict[str, str],
+    payload: dict[str, Any],
+    subscribers: Any,
+) -> Subscriber:
+    existing = subscribers.get_subscriber(caller["email"])
+    given_name = caller["given_name"] or (existing.given_name if existing else "")
+    family_name = caller["family_name"] or (existing.family_name if existing else "")
+    display_name = _display_name(given_name, family_name) or (existing.name if existing else "")
     active = payload.get("active", True)
     if not isinstance(active, bool):
         raise RequestError(400, "Câmp invalid: active")
@@ -154,8 +229,10 @@ def _subscriber_from_payload(email: str, payload: dict[str, Any]) -> Subscriber:
     if city not in ALLOWED_CITIES:
         raise RequestError(400, "Câmp invalid: city")
     return Subscriber(
-        email=email,
-        name=name.strip(),
+        email=caller["email"],
+        name=display_name,
+        given_name=given_name,
+        family_name=family_name,
         active=active,
         sectors=_string_list(payload.get("sectors", ["ALL"]), ALLOWED_SECTORS, "sectors"),
         project_types=_string_list(

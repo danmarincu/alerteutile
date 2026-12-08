@@ -73,7 +73,9 @@
   // Abonamentul curent din SubscribersTable pentru dan@danmarincu.com.
   const DEFAULT_SUBSCRIPTION = {
     email: CFG.defaultUserEmail,
-    name: "Birou Test Arhitectura",
+    name: "",
+    given_name: "",
+    family_name: "",
     active: true,
     domain: "urbanism",
     city: "bucuresti",
@@ -333,7 +335,7 @@
     const modeBadge = document.getElementById("connectionModeBadge");
 
     if (cardEmail) cardEmail.textContent = sub.email;
-    if (cardName) cardName.textContent = sub.name || "Utilizator implicit";
+    if (cardName) cardName.textContent = sub.name || "Cont fără nume";
     if (cardStatus) {
       cardStatus.innerHTML = `<span class="status-dot ${sub.active ? "" : "status-dot--paused"}" style="display:inline-block;margin-right:8px;"></span>${statusText}`;
     }
@@ -487,7 +489,8 @@
     }
 
     const emailInput = document.getElementById("fieldEmail");
-    const nameInput = document.getElementById("fieldName");
+    const givenInput = document.getElementById("fieldGivenName");
+    const familyInput = document.getElementById("fieldFamilyName");
     const keywordsInput = document.getElementById("fieldKeywords");
     const activeInput = document.getElementById("fieldActive");
     const domainSelect = document.getElementById("fieldDomain");
@@ -497,7 +500,8 @@
       emailInput.value = sub.email;
       emailInput.readOnly = Boolean(window.ALERTE_SESSION);
     }
-    if (nameInput) nameInput.value = sub.name || "";
+    if (givenInput) givenInput.value = sub.given_name || "";
+    if (familyInput) familyInput.value = sub.family_name || "";
     if (keywordsInput) keywordsInput.value = (sub.keywords || []).join(", ");
     if (activeInput) activeInput.checked = Boolean(sub.active);
     if (domainSelect) domainSelect.value = sub.domain || "urbanism";
@@ -564,10 +568,17 @@
         throw new Error(`API HTTP ${resp.status}`);
       }
       state.apiConnected = true;
-      return "Preferințele au fost salvate în DynamoDB (SubscribersTable).";
+      const data = await resp.json();
+      return {
+        message: "Preferințele au fost salvate.",
+        subscription: data.subscription || updated,
+      };
     }
     saveLocalSubscription(updated);
-    return "Preferințele au fost actualizate (salvare locală S3 — conectează apiBaseUrl în config.js pentru sincronizare directă cu DynamoDB).";
+    return {
+      message: "Preferințele au fost salvate în acest browser.",
+      subscription: updated,
+    };
   }
 
   function bindEvents() {
@@ -670,7 +681,9 @@
           )
             .trim()
             .toLowerCase(),
-          name: (document.getElementById("fieldName")?.value || "").trim(),
+          given_name: state.subscription.given_name || "",
+          family_name: state.subscription.family_name || "",
+          name: state.subscription.name || "",
           active: Boolean(document.getElementById("fieldActive")?.checked),
           domain: document.getElementById("fieldDomain")?.value || "urbanism",
           city: document.getElementById("fieldCity")?.value || "bucuresti",
@@ -681,11 +694,15 @@
         };
 
         try {
-          const msg = await persistSubscription(updated);
-          state.subscription = updated;
+          const saved = await persistSubscription(updated);
+          state.subscription = { ...updated, ...(saved.subscription || {}) };
+          const givenInput = document.getElementById("fieldGivenName");
+          const familyInput = document.getElementById("fieldFamilyName");
+          if (givenInput) givenInput.value = state.subscription.given_name || "";
+          if (familyInput) familyInput.value = state.subscription.family_name || "";
           renderProfileCard();
           renderAlertsList();
-          showFormFeedback(msg, false);
+          showFormFeedback(saved.message, false);
         } catch (err) {
           showFormFeedback(`Eroare la salvare: ${err.message}`, true);
         }
@@ -709,13 +726,26 @@
       if (!window.ALERTE_SESSION) return;
       const email = window.ALERTE_AUTH.emailFrom(window.ALERTE_SESSION);
       if (email) state.subscription.email = email;
+      const person = window.ALERTE_AUTH.personFrom(window.ALERTE_SESSION);
+      if (person.name) {
+        state.subscription.given_name = person.given_name;
+        state.subscription.family_name = person.family_name;
+        state.subscription.name = person.name;
+      }
     }
 
     document.body.classList.remove("auth-pending");
 
     const local = loadLocalSubscription();
     if (local) {
-      state.subscription = { ...local, email: state.subscription.email || local.email };
+      const personName = state.subscription.name;
+      state.subscription = {
+        ...local,
+        email: state.subscription.email || local.email,
+        given_name: state.subscription.given_name || local.given_name || "",
+        family_name: state.subscription.family_name || local.family_name || "",
+        name: personName || local.name || "",
+      };
     }
 
     await tryFetchFromApi();

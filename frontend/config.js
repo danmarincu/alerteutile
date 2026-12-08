@@ -5,6 +5,6 @@ window.ALERTE_CONFIG = {
   defaultUserEmail: "",
   apiBaseUrl: "https://api.alerteutile.ro",
   cognitoDomain: "https://alerteutile.auth.eu-central-1.amazoncognito.com",
-  cognitoClientId: "48bg4a95u8kq9p0nc63omvoues",
+  cognitoClientId: "2jv5kir5ft3kpb2g46ri2r481",
   redirectUri: "https://alerteutile.ro/",
 };

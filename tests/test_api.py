@@ -54,16 +54,26 @@ def _project() -> ProjectItem:
     )
 
 
-def _event(route: str, *, email: str = "user@example.com", verified: object = "true", body: dict | None = None) -> dict:
+def _event(
+    route: str,
+    *,
+    email: str = "user@example.com",
+    verified: object = "true",
+    body: dict | None = None,
+    claims: dict | None = None,
+) -> dict:
+    token_claims = {
+        "email": email,
+        "email_verified": verified,
+    }
+    if claims:
+        token_claims.update(claims)
     event = {
         "routeKey": route,
         "requestContext": {
             "authorizer": {
                 "jwt": {
-                    "claims": {
-                        "email": email,
-                        "email_verified": verified,
-                    }
+                    "claims": token_claims,
                 }
             }
         },
@@ -131,6 +141,52 @@ def test_put_subscription_ignores_body_email() -> None:
     assert saved.sectors == ["PMB"]
     assert saved.keywords == ["hala"]
     assert saved.domain == "urbanism"
+    assert saved.name == ""
+
+
+def test_get_saves_google_name_into_subscribers() -> None:
+    subscribers = FakeSubscribers()
+    response = handle_event(
+        _event(
+            "GET /alerts",
+            claims={"given_name": "Dan", "family_name": "Marincu", "name": "Ignored"},
+        ),
+        FakeProjects([]),
+        subscribers,
+    )
+    payload = json.loads(response["body"])
+    saved = subscribers.rows["user@example.com"]
+    assert response["statusCode"] == 200
+    assert saved.given_name == "Dan"
+    assert saved.family_name == "Marincu"
+    assert saved.name == "Dan Marincu"
+    assert saved.sectors == ["Sector 3", "Sector 4", "PMB"]
+    assert payload["subscription"]["name"] == "Dan Marincu"
+
+
+def test_put_saves_signup_name_and_ignores_body_name() -> None:
+    subscribers = FakeSubscribers()
+    response = handle_event(
+        _event(
+            "PUT /subscription",
+            claims={"given_name": "Ana", "family_name": "Popescu"},
+            body={
+                "name": "Alt Nume",
+                "active": True,
+                "sectors": ["Sector 4"],
+                "project_types": ["PUD"],
+                "keywords": [],
+            },
+        ),
+        FakeProjects([]),
+        subscribers,
+    )
+    saved = subscribers.rows["user@example.com"]
+    assert response["statusCode"] == 200
+    assert saved.given_name == "Ana"
+    assert saved.family_name == "Popescu"
+    assert saved.name == "Ana Popescu"
+    assert saved.sectors == ["Sector 4"]
 
 
 def test_rejects_missing_or_unverified_email() -> None:

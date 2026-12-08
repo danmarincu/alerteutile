@@ -287,18 +287,19 @@ Resources:
         DeadLetterConfig:
           Arn: !GetAtt SchedulerDeadLetterQueue.Arn
 
-  UserPoolEmail:
+  UserPoolProfile:
     Type: AWS::Cognito::UserPool
     DeletionPolicy: Retain
     UpdateReplacePolicy: Retain
     Metadata:
       com.aws.cloudformation.Context:
-        why: SPA directory. Email is the username so managed login collects an address and Cognito can send the confirmation code with the default sender.
+        why: SPA directory. Email is the username. given_name and family_name are required so managed login asks for them and Google can map the same attributes.
         must:
           - UserPoolTier ESSENTIALS
           - no identity pool
           - DeletionProtection ACTIVE
           - UsernameAttributes email
+          - Schema requires given_name and family_name
         mutable: must-never-change
         mutability:
           UserPoolTier: change-with-constraints
@@ -308,6 +309,19 @@ Resources:
       DeletionProtection: ACTIVE
       UsernameAttributes:
         - email
+      Schema:
+        - Name: email
+          AttributeDataType: String
+          Mutable: true
+          Required: true
+        - Name: given_name
+          AttributeDataType: String
+          Mutable: true
+          Required: true
+        - Name: family_name
+          AttributeDataType: String
+          Mutable: true
+          Required: true
       UsernameConfiguration:
         CaseSensitive: false
       AutoVerifiedAttributes:
@@ -337,7 +351,7 @@ Resources:
           - prefix must stay stable because Google redirect URI is derived from it
         mutable: must-never-change
     Properties:
-      UserPoolId: !Ref UserPoolEmail
+      UserPoolId: !Ref UserPoolProfile
       Domain: !Ref CognitoDomainPrefix
       ManagedLoginVersion: 2
 
@@ -349,16 +363,18 @@ Resources:
         why: Google is the only social IdP. Secret resolves at deploy from Secrets Manager and is not stored in the template.
         must:
           - client_secret is a secretsmanager dynamic reference
-          - map email, name, and email_verified
+          - map email, given_name, family_name, name, and email_verified
         mutable: change-with-constraints
     Properties:
-      UserPoolId: !Ref UserPoolEmail
+      UserPoolId: !Ref UserPoolProfile
       ProviderName: Google
       ProviderType: Google
       AttributeMapping:
         email: email
-        name: name
         email_verified: email_verified
+        given_name: given_name
+        family_name: family_name
+        name: name
       ProviderDetails:
         client_id: !Ref GoogleClientId
         client_secret: !Sub "{{resolve:secretsmanager:${GoogleOAuthSecretId}:SecretString:client_secret}}"
@@ -378,7 +394,7 @@ Resources:
           - SupportedIdentityProviders includes COGNITO and Google when the IdP exists
         mutable: change-with-constraints
     Properties:
-      UserPoolId: !Ref UserPoolEmail
+      UserPoolId: !Ref UserPoolProfile
       # Ref inside the true branch orders this client after the Google IdP when that IdP exists.
       # DependsOn is not used: cfn-lint E3005 rejects a hard dependency on a conditional resource.
       ClientName: !If
@@ -425,7 +441,7 @@ Resources:
           - omit Settings and Assets
         mutable: free-to-tune
     Properties:
-      UserPoolId: !Ref UserPoolEmail
+      UserPoolId: !Ref UserPoolProfile
       ClientId: !Ref UserPoolClient
       UseCognitoProvidedValues: true
 
@@ -494,7 +510,7 @@ Resources:
           CognitoJwt:
             IdentitySource: $request.header.Authorization
             JwtConfiguration:
-              issuer: !Sub https://cognito-idp.${AWS::Region}.amazonaws.com/${UserPoolEmail}
+              issuer: !Sub https://cognito-idp.${AWS::Region}.amazonaws.com/${UserPoolProfile}
               audience:
                 - !Ref UserPoolClient
       Domain:
@@ -581,7 +597,7 @@ Outputs:
     Value: !Ref CollectorSchedule
   UserPoolId:
     Description: Cognito user pool id.
-    Value: !Ref UserPoolEmail
+    Value: !Ref UserPoolProfile
   UserPoolClientId:
     Description: Public SPA app client id. No client secret.
     Value: !Ref UserPoolClient

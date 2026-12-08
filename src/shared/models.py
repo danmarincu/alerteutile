@@ -183,6 +183,8 @@ class ProjectItem:
 class Subscriber:
     email: str
     name: str = ""
+    given_name: str = ""
+    family_name: str = ""
     active: bool = True
     sectors: list[str] = field(default_factory=lambda: ["ALL"])
     project_types: list[str] = field(default_factory=lambda: ["ALL"])
@@ -196,6 +198,8 @@ class Subscriber:
         return cls(
             email=str(data["email"]),
             name=str(data.get("name", "")),
+            given_name=str(data.get("given_name", "")),
+            family_name=str(data.get("family_name", "")),
             active=bool(data.get("active", True)),
             sectors=[str(s) for s in data.get("sectors", ["ALL"])],
             project_types=[str(t) for t in data.get("project_types", ["ALL"])],
@@ -209,6 +213,8 @@ class Subscriber:
         return {
             "email": self.email.strip().lower(),
             "name": self.name,
+            "given_name": self.given_name,
+            "family_name": self.family_name,
             "active": self.active,
             "sectors": self.sectors or ["ALL"],
             "project_types": self.project_types or ["ALL"],

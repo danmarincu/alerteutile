@@ -78,6 +78,19 @@
     }
   }
 
+  function personFrom(session) {
+    try {
+      const claims = tokenPayload(session.id_token);
+      const givenName = String(claims.given_name || "").trim();
+      const familyName = String(claims.family_name || "").trim();
+      const combined = [givenName, familyName].filter(Boolean).join(" ");
+      const name = combined || String(claims.name || "").trim();
+      return { given_name: givenName, family_name: familyName, name };
+    } catch (_) {
+      return { given_name: "", family_name: "", name: "" };
+    }
+  }
+
   async function startLogin() {
     const verifier = randomToken();
     const state = randomToken();
@@ -189,6 +202,7 @@
   window.ALERTE_AUTH = {
     ensureSession,
     emailFrom,
+    personFrom,
     logout,
     startLogin,
   };
