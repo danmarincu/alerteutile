@@ -55,8 +55,8 @@ Persistent project context for AI coding sessions. Automatically survives reposi
   - `CollectorSchedule` (`cron(30 8,16 * * ? *)`, `Europe/Bucharest`, `ENABLED`) + `SchedulerDeadLetterQueue`.
   - `ProjectsTable` (`pk = source_id`, `sk = item_key`, `GSI1` on `gsi1pk = "PROJECT"` / `gsi1sk = discovered_at#source_id#item_key`, plus `META#<source_id>` / `STATE` rows).
   - `SubscribersTable` (`email` PK, `name`, `active`, `sectors`, `project_types`, `keywords`, `updated_at`). The template also writes `domain` and `city` once `ApiFunction` is deployed.
-- **In the template, not deployed yet:**
-  - `UserPool` (Essentials, no identity pool, self-signup on, email verification) + public SPA app client (no secret, OAuth code, refresh rotation, token revocation, providers COGNITO and Google) + prefix domain `alerteutile` with managed login v2.
+- **Cognito and HTTP API are deployed** (`eu-central-1`). A deploy must pass `GoogleClientId` together with `HostedZoneId`, otherwise CloudFormation deletes the Google IdP.
+  - `UserPool` (Essentials, no identity pool, self-signup on). Username attribute is `email`, so managed login asks for an email and sends the confirmation code with the Cognito default sender. Public SPA app client (no secret, OAuth code, refresh rotation, token revocation, providers COGNITO and Google) + prefix domain `alerteutile` with managed login v2. Pool id `eu-central-1_VtNsnDTuP`, client id `48bg4a95u8kq9p0nc63omvoues`. The previous pool `eu-central-1_XmfwS8vYX` is retained and has no domain.
   - `GoogleIdentityProvider` is created only when `GoogleClientId` is non-empty. `client_secret` resolves from Secrets Manager secret `alerteutile/google-oauth` (`SecretString` JSON key `client_secret`). Attribute map: `email`, `name`, `email_verified`.
   - `HttpApi` (`api.alerteutile.ro`, regional ACM cert in `eu-central-1`, JWT authorizer, CORS for the SPA origin) and `ApiFunction` (`GET /alerts`, `PUT /subscription`). The signed-in email comes from the ID token claim, not the request body.
   - API hostname decision: `api.alerteutile.ro`, not CloudFront `/api/*`. The site distribution rewrites origin `403`/`404` to `/error.html` and its default behavior allows only `GET`/`HEAD`.
@@ -71,10 +71,7 @@ Persistent project context for AI coding sessions. Automatically survives reposi
 
 Continue in this order unless the user directs otherwise:
 
-1. **Deploy the Cognito + HTTP API change** (template is in `infra/backend/template.yaml`; do not treat it as live until `sam deploy` succeeds):
-   - Create the Google OAuth client with redirect URI `https://alerteutile.auth.eu-central-1.amazoncognito.com/oauth2/idpresponse` (output `GoogleIdpRedirectUri`).
-   - Store `{"client_secret":"..."}` in Secrets Manager as `alerteutile/google-oauth` before setting `GoogleClientId`. A first deploy may omit `GoogleClientId` and add the IdP on the next deploy.
-   - `cd infra/backend && sam build && sam deploy` (confirm the changeset; do not skip it).
+1. **Cognito + HTTP API are live.** Further backend deploys: `cd infra/backend && sam build && sam deploy`, and keep `GoogleClientId` in the parameter overrides. Email is the Cognito username; do not remove `UsernameAttributes` without replacing the pool. Google redirect URI stays `https://alerteutile.auth.eu-central-1.amazoncognito.com/oauth2/idpresponse`.
 2. **Frontend auth is in `frontend/auth.js`.** Unauthenticated visits redirect to managed login (Google or sign-up). `apiBaseUrl` is `https://api.alerteutile.ro`. Static files still need `aws s3 sync` plus a CloudFront invalidation after each frontend change.
 
 ## 5. Working Conventions

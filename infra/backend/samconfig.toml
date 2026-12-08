@@ -10,4 +10,5 @@ confirm_changeset = true
 fail_on_empty_changeset = false
 parameter_overrides = [
   "HostedZoneId=Z06396672M2BJO5Q25BF4",
+  "GoogleClientId=1026299992456-h74etnddm3oj5e3488v482f2ract6ruq.apps.googleusercontent.com",
 ]

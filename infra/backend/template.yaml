@@ -287,17 +287,18 @@ Resources:
         DeadLetterConfig:
           Arn: !GetAtt SchedulerDeadLetterQueue.Arn
 
-  UserPool:
+  UserPoolEmail:
     Type: AWS::Cognito::UserPool
     DeletionPolicy: Retain
     UpdateReplacePolicy: Retain
     Metadata:
       com.aws.cloudformation.Context:
-        why: SPA directory. Managed login shows Google and the Cognito sign-up form. Email sign-up uses the Cognito default sender.
+        why: SPA directory. Email is the username so managed login collects an address and Cognito can send the confirmation code with the default sender.
         must:
           - UserPoolTier ESSENTIALS
           - no identity pool
           - DeletionProtection ACTIVE
+          - UsernameAttributes email
         mutable: must-never-change
         mutability:
           UserPoolTier: change-with-constraints
@@ -305,6 +306,8 @@ Resources:
       UserPoolName: !Sub ${AWS::StackName}-users
       UserPoolTier: ESSENTIALS
       DeletionProtection: ACTIVE
+      UsernameAttributes:
+        - email
       UsernameConfiguration:
         CaseSensitive: false
       AutoVerifiedAttributes:
@@ -334,7 +337,7 @@ Resources:
           - prefix must stay stable because Google redirect URI is derived from it
         mutable: must-never-change
     Properties:
-      UserPoolId: !Ref UserPool
+      UserPoolId: !Ref UserPoolEmail
       Domain: !Ref CognitoDomainPrefix
       ManagedLoginVersion: 2
 
@@ -349,7 +352,7 @@ Resources:
           - map email, name, and email_verified
         mutable: change-with-constraints
     Properties:
-      UserPoolId: !Ref UserPool
+      UserPoolId: !Ref UserPoolEmail
       ProviderName: Google
       ProviderType: Google
       AttributeMapping:
@@ -375,7 +378,7 @@ Resources:
           - SupportedIdentityProviders includes COGNITO and Google when the IdP exists
         mutable: change-with-constraints
     Properties:
-      UserPoolId: !Ref UserPool
+      UserPoolId: !Ref UserPoolEmail
       # Ref inside the true branch orders this client after the Google IdP when that IdP exists.
       # DependsOn is not used: cfn-lint E3005 rejects a hard dependency on a conditional resource.
       ClientName: !If
@@ -422,7 +425,7 @@ Resources:
           - omit Settings and Assets
         mutable: free-to-tune
     Properties:
-      UserPoolId: !Ref UserPool
+      UserPoolId: !Ref UserPoolEmail
       ClientId: !Ref UserPoolClient
       UseCognitoProvidedValues: true
 
@@ -491,7 +494,7 @@ Resources:
           CognitoJwt:
             IdentitySource: $request.header.Authorization
             JwtConfiguration:
-              issuer: !Sub https://cognito-idp.${AWS::Region}.amazonaws.com/${UserPool}
+              issuer: !Sub https://cognito-idp.${AWS::Region}.amazonaws.com/${UserPoolEmail}
               audience:
                 - !Ref UserPoolClient
       Domain:
@@ -578,7 +581,7 @@ Outputs:
     Value: !Ref CollectorSchedule
   UserPoolId:
     Description: Cognito user pool id.
-    Value: !Ref UserPool
+    Value: !Ref UserPoolEmail
   UserPoolClientId:
     Description: Public SPA app client id. No client secret.
     Value: !Ref UserPoolClient
