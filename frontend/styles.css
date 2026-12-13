@@ -203,9 +203,18 @@ a:hover {
   align-items: center;
   gap: 8px;
   min-width: 0;
+  overflow: hidden;
   color: var(--text);
   font-size: 14px;
   font-weight: 400;
+}
+
+.crumb a,
+.crumb__current {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .crumb a {
@@ -218,7 +227,11 @@ a:hover {
   text-decoration: underline;
 }
 
-.crumb__sep,
+.crumb__sep {
+  flex-shrink: 0;
+  color: rgba(255, 255, 255, 0.82);
+}
+
 .crumb__current {
   color: rgba(255, 255, 255, 0.82);
 }
@@ -306,6 +319,7 @@ body.auth-pending .shell {
 
 .user-pill {
   margin-left: auto;
+  flex-shrink: 0;
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -1107,5 +1121,8 @@ body.auth-pending .shell {
   }
   .header__inner {
     padding-inline: 16px;
+  }
+  #headerUserEmail {
+    display: none;
   }
 }
