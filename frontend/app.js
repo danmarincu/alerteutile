@@ -18,31 +18,19 @@
       id: "Sector 3",
       label: "Sector 3",
       baselined: true,
-      feeds: "Consultări PUD + Autorizații de construire (20 documente baseline)",
+      feeds: "Consultări PUD și autorizații de construire",
     },
     {
       id: "Sector 4",
       label: "Sector 4",
       baselined: true,
-      feeds: "Consultări publice urbanism PUD (26 proiecte baseline)",
+      feeds: "Consultări publice de urbanism PUD",
     },
     {
       id: "PMB",
       label: "PMB / CGMB",
       baselined: true,
-      feeds: "Proiecte în dezbatere publică CGMB - PUZ & urbanism (5 proiecte baseline)",
-    },
-    {
-      id: "Sector 1",
-      label: "Sector 1",
-      baselined: false,
-      feeds: "În pregătire (necesită egress RO pentru Cloudflare)",
-    },
-    {
-      id: "Sector 2",
-      label: "Sector 2",
-      baselined: false,
-      feeds: "În pregătire (necesită egress RO pentru public.ps2.ro)",
+      feeds: "Proiecte în dezbatere publică CGMB, PUZ și urbanism",
     },
   ];
 
@@ -279,9 +267,14 @@
   }
 
   function matchesSubscription(project, sub) {
-    const sectors = new Set((sub.sectors || []).map(stripDiacritics));
-    if (!sectors.has("all") && !sectors.has(stripDiacritics(project.sector))) {
-      return false;
+    const city = projectCity(project);
+    const wanted = sub.city || "bucuresti";
+    if (city && city !== wanted) return false;
+    if (wanted === "bucuresti") {
+      const sectors = new Set((sub.sectors || []).map(stripDiacritics));
+      if (!sectors.has("all") && !sectors.has(stripDiacritics(project.sector))) {
+        return false;
+      }
     }
 
     const types = new Set((sub.project_types || []).map(stripDiacritics));
@@ -335,14 +328,17 @@
     const cardSectors = document.getElementById("profileSectors");
     const cardTypes = document.getElementById("profileTypes");
     const cardKeywords = document.getElementById("profileKeywords");
-    const modeBadge = document.getElementById("connectionModeBadge");
 
     if (cardEmail) cardEmail.textContent = sub.email;
     if (cardName) cardName.textContent = sub.name || "Cont fără nume";
     if (cardStatus) {
       cardStatus.innerHTML = `<span class="status-dot ${sub.active ? "" : "status-dot--paused"}" style="display:inline-block;margin-right:8px;"></span>${statusText}`;
     }
-    if (cardDomainCity) cardDomainCity.textContent = "Urbanism • București";
+    if (cardDomainCity) {
+      const domainLabel = DOMAIN_LABELS[sub.domain] || "Urbanism";
+      const cityLabel = CITY_LABELS[sub.city] || "București";
+      cardDomainCity.textContent = `${domainLabel} • ${cityLabel}`;
+    }
     if (cardSectors) {
       cardSectors.textContent = sub.sectors.length ? sub.sectors.join(", ") : "Niciun sector";
     }
@@ -354,11 +350,61 @@
     if (cardKeywords) {
       cardKeywords.textContent = sub.keywords && sub.keywords.length ? sub.keywords.join(", ") : "Toate (fără filtru)";
     }
-    if (modeBadge) {
-      modeBadge.textContent = state.apiConnected
-        ? "Conectat la AWS API"
-        : "Mod static S3 (salvare locală)";
+    syncDomainChrome();
+  }
+
+  const DOMAIN_LABELS = {
+    urbanism: "Urbanism",
+    licitatii: "Licitații",
+    finantari: "Finanțări",
+    instante: "Instanțe",
+  };
+
+  const CITY_LABELS = {
+    bucuresti: "București",
+    timisoara: "Timișoara",
+    cluj: "Cluj-Napoca",
+    iasi: "Iași",
+  };
+
+  function syncDomainChrome() {
+    const slug = state.subscription.domain || "urbanism";
+    const crumb = document.getElementById("crumbDomain");
+    const title = document.getElementById("sidebarDomain");
+    if (crumb) crumb.textContent = slug;
+    if (title) title.textContent = DOMAIN_LABELS[slug] || slug;
+  }
+
+  function projectCity(item) {
+    const explicit = String(item.city || "").trim().toLowerCase();
+    if (explicit) return explicit;
+    const sector = stripDiacritics(item.sector || "");
+    if (sector.startsWith("sector") || sector === "pmb") return "bucuresti";
+    return "";
+  }
+
+  function sectorLabel(sector) {
+    const found = SECTORS_CATALOG.find((item) => item.id === sector);
+    return found ? found.label : sector || "";
+  }
+
+  function placeLabel(item) {
+    const city = projectCity(item);
+    const cityName = CITY_LABELS[city] || "";
+    if (city === "bucuresti") {
+      const sector = sectorLabel(item.sector);
+      return sector ? `${cityName}, ${sector}` : cityName;
     }
+    return cityName || sectorLabel(item.sector);
+  }
+
+  function selectedCity() {
+    return document.getElementById("fieldCity")?.value || state.subscription.city || "bucuresti";
+  }
+
+  function syncSectorsField() {
+    const field = document.getElementById("sectorsField");
+    if (field) field.hidden = selectedCity() !== "bucuresti";
   }
 
   function alertName(item) {
@@ -404,7 +450,7 @@
       .filter(
         (item) =>
           columnMatches(alertName(item), filters.name) &&
-          columnMatches(item.sector, filters.sector) &&
+          columnMatches(placeLabel(item), filters.sector) &&
           columnMatches(item.project_type, filters.type)
       )
       .slice();
@@ -425,7 +471,7 @@
         countEl.textContent = `${items.length} din ${pool.length} alerte afișate după căutare`;
       } else {
         countEl.textContent = state.showAllProjects
-          ? `Afișate toate ${pool.length} proiecte recente din baseline (${matched.length} potrivesc filtrele curente)`
+          ? `Afișate toate ${pool.length} proiecte recente (${matched.length} potrivesc filtrele curente)`
           : `${matched.length} din ${state.projects.length} proiecte recente potrivesc filtrele tale`;
       }
     }
@@ -477,7 +523,7 @@
             <button class="alert-row__summary" type="button" data-expand="${escapeHtml(key)}" aria-expanded="${open}">
               <span class="alert-row__title">${escapeHtml(heading)}</span>
               <span class="alert-row__meta alert-row__date">${escapeHtml(item.published_date || "fără dată")}</span>
-              <span class="alert-row__meta alert-row__sector">${escapeHtml(item.sector || "")}</span>
+              <span class="alert-row__meta alert-row__sector">${escapeHtml(placeLabel(item))}</span>
               <span class="alert-row__meta alert-row__type">${escapeHtml(item.project_type || "")}</span>
               <span class="alert-row__chevron" aria-hidden="true"></span>
             </button>
@@ -489,7 +535,7 @@
                 ${deadline}
               </div>
               <ul class="pill-list">
-                <li class="pill--sector">${escapeHtml(item.sector || "")}</li>
+                <li class="pill--sector">${escapeHtml(placeLabel(item))}</li>
                 <li class="pill--type">${escapeHtml(item.project_type || "")}</li>
                 ${heightPill}
                 ${tagPills}
@@ -507,37 +553,24 @@
     const sub = state.subscription;
 
     if (sectorsHost) {
-      const baselinedSectors = state.sectorsCatalog.filter((s) => s.baselined);
-      const pendingSectors = state.sectorsCatalog.filter((s) => !s.baselined);
+      const selectableSectors = state.sectorsCatalog.filter((s) => s.baselined !== false);
 
-      const renderCard = (sector) => {
-        const checked = sector.baselined && sub.sectors.includes(sector.id);
-        const disabledAttr = sector.baselined ? "" : "disabled";
-        const cls = [
-          "check-card",
-          checked ? "is-checked" : "",
-          sector.baselined ? "" : "is-disabled",
-        ]
-          .filter(Boolean)
-          .join(" ");
-
-        return `
-          <label class="${cls}">
+      sectorsHost.innerHTML = selectableSectors
+        .map((sector) => {
+          const checked = sub.sectors.includes(sector.id);
+          return `
+          <label class="check-card ${checked ? "is-checked" : ""}">
             <input type="checkbox" name="sectors" value="${escapeHtml(sector.id)}" ${
               checked ? "checked" : ""
-            } ${disabledAttr} />
+            } />
             <span>
-              <span class="check-card__title">${escapeHtml(sector.label)}${
-                sector.baselined ? " • baseline activ" : " • fără baseline"
-              }</span>
+              <span class="check-card__title">${escapeHtml(sector.label)}</span>
               <span class="check-card__sub">${escapeHtml(sector.feeds)}</span>
             </span>
           </label>
         `;
-      };
-
-      sectorsHost.innerHTML =
-        baselinedSectors.map(renderCard).join("") + pendingSectors.map(renderCard).join("");
+        })
+        .join("");
     }
 
     if (typesHost) {
@@ -575,6 +608,8 @@
     if (activeInput) activeInput.checked = Boolean(sub.active);
     if (domainSelect) domainSelect.value = sub.domain || "urbanism";
     if (citySelect) citySelect.value = sub.city || "bucuresti";
+    syncSectorsField();
+    syncDomainChrome();
 
     bindCheckCardStyling();
   }
@@ -617,7 +652,11 @@
         state.projects = data.projects;
       }
       if (Array.isArray(data.sectors_catalog) && data.sectors_catalog.length) {
-        state.sectorsCatalog = data.sectors_catalog;
+        const localById = Object.fromEntries(SECTORS_CATALOG.map((sector) => [sector.id, sector]));
+        const selectable = data.sectors_catalog
+          .filter((sector) => sector.baselined !== false && localById[sector.id])
+          .map((sector) => ({ ...sector, ...localById[sector.id] }));
+        if (selectable.length) state.sectorsCatalog = selectable;
       }
       state.apiConnected = true;
     } catch (_) {
@@ -747,6 +786,11 @@
       });
     });
 
+    const citySelect = document.getElementById("fieldCity");
+    if (citySelect) {
+      citySelect.addEventListener("change", () => syncSectorsField());
+    }
+
     const showAllToggle = document.getElementById("showAllProjectsToggle");
     if (showAllToggle) {
       showAllToggle.addEventListener("change", () => {
@@ -799,12 +843,14 @@
       form.addEventListener("submit", async (event) => {
         event.preventDefault();
 
-        const selectedSectors = Array.from(
-          form.querySelectorAll("input[name='sectors']:checked")
-        ).map((el) => el.value);
+        const city = document.getElementById("fieldCity")?.value || "bucuresti";
+        const selectedSectors =
+          city === "bucuresti"
+            ? Array.from(form.querySelectorAll("input[name='sectors']:checked")).map((el) => el.value)
+            : [];
 
-        if (!selectedSectors.length) {
-          showFormFeedback("Selectează cel puțin un sector cu baseline activ.", true);
+        if (city === "bucuresti" && !selectedSectors.length) {
+          showFormFeedback("Selectează cel puțin un sector.", true);
           return;
         }
 
@@ -825,7 +871,7 @@
           name: state.subscription.name || "",
           active: state.subscription.active !== false,
           domain: document.getElementById("fieldDomain")?.value || "urbanism",
-          city: document.getElementById("fieldCity")?.value || "bucuresti",
+          city,
           sectors: selectedSectors,
           project_types: state.subscription.project_types || [],
           keywords: state.subscription.keywords || [],

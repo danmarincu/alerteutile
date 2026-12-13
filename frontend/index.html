@@ -6,45 +6,60 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta
       name="description"
-      content="alerteutile.ro — Alerte automate pe surse publice din România. Primul domeniu activ: Urbanism București (consultări PUD/PUZ, autorizații de construire, CGMB)."
+      content="alerteutile.ro — Alerte automate pe surse publice din România. Domeniul activ: urbanism, acum pentru București."
     />
     <meta name="theme-color" content="#0b1220" />
 
-    <title>alerteutile.ro — Alerte de urbanism București</title>
+    <title>alerteutile.ro — Alerte de urbanism</title>
 
     <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="./styles.css" />
 
-    <meta property="og:title" content="alerteutile.ro — Alerte de urbanism București" />
+    <meta property="og:title" content="alerteutile.ro — Alerte de urbanism" />
     <meta
       property="og:description"
-      content="Monitorizare automată a portalurilor de urbanism din București cu rezumat AI și notificări email personalizate."
+      content="Monitorizare automată a surselor de urbanism, cu rezumat AI și o sinteză pe email. Acum pentru București."
     />
     <meta property="og:type" content="website" />
   </head>
   <body class="auth-pending sidebar-collapsed">
     <a class="skip-link" href="#alerte">Sari la conținut</a>
 
-    <div class="shell">
-      <aside class="sidebar" id="sidebar">
-        <div class="sidebar__toolbar">
+    <header class="header">
+      <div class="header__inner">
+        <div class="header__start">
           <button
             class="nav-toggle"
-            id="sidebarToggleSide"
+            id="sidebarToggle"
             type="button"
             data-sidebar-toggle
-            aria-expanded="true"
+            aria-expanded="false"
             aria-controls="sidebar"
-            aria-label="Ascunde meniul"
+            aria-label="Arată meniul"
           >
             <svg viewBox="0 0 18 18" width="18" height="18" aria-hidden="true">
               <rect x="1.75" y="2.25" width="14.5" height="13.5" rx="2" fill="none" stroke="currentColor" stroke-width="1.5"></rect>
               <path d="M6.5 2.25v13.5" fill="none" stroke="currentColor" stroke-width="1.5"></path>
             </svg>
           </button>
+          <nav class="crumb" aria-label="Traseu">
+            <a href="#alerte">alerteutile.ro</a>
+            <span class="crumb__sep" aria-hidden="true">/</span>
+            <span class="crumb__current" id="crumbDomain">urbanism</span>
+          </nav>
         </div>
+        <div class="user-pill" title="Contul autentificat">
+          <span class="status-dot" id="headerStatusDot" aria-hidden="true"></span>
+          <span id="headerUserEmail"></span>
+          <button class="user-pill__logout" id="logoutBtn" type="button">Ieșire</button>
+        </div>
+      </div>
+    </header>
+
+    <div class="shell">
+      <aside class="sidebar" id="sidebar">
         <div class="sidebar__heading">
-          <a class="sidebar__title" href="#alerte">alerteutile.ro</a>
+          <span class="sidebar__title" id="sidebarDomain">Urbanism</span>
           <button class="sidebar-collapse" id="sidebarCollapse" type="button" aria-label="Ascunde meniul">
             <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
               <path d="M10 3.5 5.5 8 10 12.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"></path>
@@ -60,41 +75,18 @@
       </aside>
 
       <div class="shell__main">
-    <header class="header">
-      <div class="header__inner">
-        <button
-          class="nav-toggle"
-          id="sidebarToggle"
-          type="button"
-          data-sidebar-toggle
-          aria-expanded="true"
-          aria-controls="sidebar"
-          aria-label="Arată meniul"
-        >
-          <svg viewBox="0 0 18 18" width="18" height="18" aria-hidden="true">
-            <rect x="1.75" y="2.25" width="14.5" height="13.5" rx="2" fill="none" stroke="currentColor" stroke-width="1.5"></rect>
-            <path d="M6.5 2.25v13.5" fill="none" stroke="currentColor" stroke-width="1.5"></path>
-          </svg>
-        </button>
-        <div class="user-pill" title="Contul autentificat">
-          <span class="status-dot" id="headerStatusDot" aria-hidden="true"></span>
-          <span id="headerUserEmail"></span>
-          <button class="user-pill__logout" id="logoutBtn" type="button">Ieșire</button>
-        </div>
-      </div>
-    </header>
-
     <main class="main">
       <section class="hero section view" data-view="home" id="home" hidden>
         <div class="container hero__grid">
           <div class="hero__copy">
-            <p class="eyebrow">Alerte automate pe surse publice • Primul domeniu: Urbanism</p>
+            <p class="eyebrow">Alerte automate pe surse publice • Urbanism</p>
             <h1 class="hero__title">
-              Alerte de urbanism din București, filtrate pe zona și proiectele tale.
+              Alerte de urbanism, filtrate pe orașul și proiectele tale.
             </h1>
             <p class="hero__subtitle">
-              Monitorizăm zilnic portalurile primăriilor și ale PMB (consultări publice PUD/PUZ, autorizații de
-              construire și hotărâri CGMB), rezumăm automat fiecare proiect nou și îți trimitem un singur email curat.
+              Urmărim consultările publice, autorizațiile de construire și hotărârile de urbanism publicate de
+              primării. Acum acoperim București. Primești o singură sinteză pe email, cu rezumat pentru fiecare
+              proiect nou.
             </p>
 
             <div class="hero__cta">
@@ -103,10 +95,9 @@
             </div>
 
             <ul class="badges" aria-label="Repere">
-              <li class="badge badge--accent" id="connectionModeBadge">Mod static S3 (salvare locală)</li>
-              <li class="badge">Urbanism București</li>
-              <li class="badge">Rezumat AI Bedrock</li>
-              <li class="badge">Digest email SES</li>
+              <li class="badge">Urbanism</li>
+              <li class="badge">Rezumat AI</li>
+              <li class="badge">Sinteză pe email</li>
             </ul>
           </div>
 
@@ -164,7 +155,7 @@
             <div class="toolbar">
               <label class="toggle-chip">
                 <input type="checkbox" id="showAllProjectsToggle" />
-                <span>Arată toate proiectele din baseline</span>
+                <span>Arată toate proiectele</span>
               </label>
             </div>
           </div>
@@ -175,7 +166,7 @@
               <button class="sort-btn is-active" type="button" data-sort="published" data-label="Data publicării">
                 Data publicării ↓
               </button>
-              <span>Sector</span>
+              <span>Oraș</span>
               <span>Tip</span>
               <span></span>
             </div>
@@ -193,8 +184,8 @@
                 class="alert-filter"
                 id="filterSector"
                 type="search"
-                placeholder="Sector"
-                aria-label="Filtrează după sector"
+                placeholder="Oraș sau sector"
+                aria-label="Filtrează după oraș sau sector"
                 autocomplete="off"
               />
               <input
@@ -218,8 +209,7 @@
             <div>
               <h2>Modifică preferințele de alertare</h2>
               <p class="section__sub">
-                Emailul, prenumele și numele vin din cont. Poți alege domeniul, orașul și sectoarele pentru care
-                primești alerte.
+                Alege domeniul și orașul. Pentru București poți limita și sectoarele.
               </p>
             </div>
           </div>
@@ -269,11 +259,11 @@
                   </label>
                 </div>
 
-                <fieldset class="fieldset">
+                <fieldset class="fieldset" id="sectorsField">
                   <div class="fieldset__head">
-                    <legend class="fieldset__legend">3. Sectoare cu baseline activ</legend>
+                    <legend class="fieldset__legend">3. Sectoare</legend>
                     <button type="button" class="link-btn" id="selectAllBaselinedBtn">
-                      Selectează toate sectoarele cu baseline
+                      Selectează toate sectoarele
                     </button>
                   </div>
                   <div class="check-grid" id="sectorsCheckboxes"></div>
@@ -283,7 +273,7 @@
                   <button class="btn btn--primary" type="submit">Salvează preferințele</button>
                   <button class="btn btn--ghost" type="button" id="resetFormBtn">Resetează</button>
                   <p class="form__note">
-                    Salvarea actualizează lista de alerte după sectoarele alese.
+                    Salvarea actualizează lista după orașul ales. Pentru București, și după sectoare.
                   </p>
                 </div>
               </form>
@@ -297,8 +287,8 @@
             <div>
               <h2>Domenii pe alerteutile.ro</h2>
               <p class="section__sub">
-                Începem cu urbanismul din București și extindem treptat către alte orașe și surse publice de interes
-                pentru firme.
+                Primul domeniu este urbanismul. Acum acoperim București și extindem treptat către alte orașe și alte
+                surse publice.
               </p>
             </div>
           </div>
@@ -312,8 +302,8 @@
               </div>
               <h3>Urbanism &amp; Imobiliare</h3>
               <p>
-                Consultări publice PUD/PUZ, liste de autorizații de construire și hotărâri de urbanism din București
-                (urmează Timișoara, Cluj-Napoca și Iași).
+                Consultări publice, autorizații de construire și hotărâri de urbanism. Acum pentru București; urmează
+                și alte orașe.
               </p>
             </article>
 

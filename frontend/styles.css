@@ -15,6 +15,7 @@
   --radius: 18px;
   --radius2: 14px;
   --max: 1100px;
+  --header-h: 68px;
   --page-bg: radial-gradient(1200px 600px at 20% 10%, rgba(102, 227, 255, 0.16), transparent 55%),
     radial-gradient(900px 500px at 85% 5%, rgba(138, 125, 255, 0.16), transparent 50%),
     linear-gradient(180deg, var(--bg), var(--bg2));
@@ -91,13 +92,13 @@ a:hover {
 .shell {
   display: grid;
   grid-template-columns: 248px minmax(0, 1fr);
-  min-height: 100vh;
+  min-height: calc(100vh - var(--header-h));
 }
 
 .sidebar {
   position: sticky;
-  top: 0;
-  height: 100vh;
+  top: var(--header-h);
+  height: calc(100vh - var(--header-h));
   padding: 18px 14px;
   border-right: 1px solid var(--line);
   background: var(--page-bg);
@@ -186,7 +187,40 @@ a:hover {
   align-items: center;
   justify-content: space-between;
   gap: 14px;
-  padding: 14px 24px;
+  min-height: var(--header-h);
+  padding: 12px 20px;
+}
+
+.header__start {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+
+.crumb {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 400;
+}
+
+.crumb a {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-color: rgba(255, 255, 255, 0.4);
+}
+
+.crumb a:hover {
+  text-decoration: underline;
+}
+
+.crumb__sep,
+.crumb__current {
+  color: rgba(255, 255, 255, 0.82);
 }
 
 .nav-toggle {
@@ -205,10 +239,6 @@ a:hover {
 
 .nav-toggle:hover {
   background: rgba(255, 255, 255, 0.08);
-}
-
-body:not(.sidebar-collapsed) .header .nav-toggle {
-  display: none;
 }
 
 body.sidebar-collapsed .shell {
@@ -608,7 +638,7 @@ body.auth-pending .shell {
 .alert-table__head,
 .alert-row__summary {
   display: grid;
-  grid-template-columns: minmax(0, 1.6fr) 150px 120px 110px 28px;
+  grid-template-columns: minmax(0, 1.6fr) 150px 190px 110px 28px;
   gap: 12px;
   align-items: center;
 }
@@ -676,7 +706,7 @@ body.auth-pending .shell {
 
 .alert-table__filters {
   display: grid;
-  grid-template-columns: minmax(0, 1.6fr) 150px 120px 110px 28px;
+  grid-template-columns: minmax(0, 1.6fr) 150px 190px 110px 28px;
   gap: 12px;
   align-items: center;
   padding: 0 14px 8px;
@@ -879,6 +909,10 @@ body.auth-pending .shell {
   display: grid;
   gap: 10px;
 }
+
+.fieldset[hidden] {
+  display: none !important;
+}
 .fieldset__head {
   display: flex;
   align-items: center;
@@ -1023,7 +1057,10 @@ body.auth-pending .shell {
   }
   .sidebar {
     position: fixed;
+    top: var(--header-h);
+    left: 0;
     z-index: 60;
+    height: calc(100vh - var(--header-h));
     width: min(280px, calc(100% - 48px));
     box-shadow: var(--shadow);
   }
