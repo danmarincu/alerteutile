@@ -15,6 +15,9 @@
   --radius: 18px;
   --radius2: 14px;
   --max: 1100px;
+  --page-bg: radial-gradient(1200px 600px at 20% 10%, rgba(102, 227, 255, 0.16), transparent 55%),
+    radial-gradient(900px 500px at 85% 5%, rgba(138, 125, 255, 0.16), transparent 50%),
+    linear-gradient(180deg, var(--bg), var(--bg2));
 }
 
 *,
@@ -41,9 +44,8 @@ body {
     "Apple Color Emoji",
     "Segoe UI Emoji";
   color: var(--text);
-  background: radial-gradient(1200px 600px at 20% 10%, rgba(102, 227, 255, 0.16), transparent 55%),
-    radial-gradient(900px 500px at 85% 5%, rgba(138, 125, 255, 0.16), transparent 50%),
-    linear-gradient(180deg, var(--bg), var(--bg2));
+  background: var(--page-bg);
+  background-attachment: fixed;
   line-height: 1.5;
   min-height: 100vh;
 }
@@ -81,8 +83,8 @@ a:hover {
   position: sticky;
   top: 0;
   z-index: 50;
-  background: rgba(11, 18, 32, 0.72);
-  backdrop-filter: blur(10px);
+  background: var(--page-bg);
+  background-attachment: fixed;
   border-bottom: 1px solid var(--line);
 }
 
@@ -98,7 +100,8 @@ a:hover {
   height: 100vh;
   padding: 18px 14px;
   border-right: 1px solid var(--line);
-  background: #0b1220;
+  background: var(--page-bg);
+  background-attachment: fixed;
   display: flex;
   flex-direction: column;
   gap: 14px;

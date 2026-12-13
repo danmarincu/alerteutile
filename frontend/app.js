@@ -887,17 +887,8 @@
       };
     }
 
+    applySidebar(true);
     await tryFetchFromApi();
-    let sidebarCollapsed = isNarrow();
-    try {
-      const storedSidebar = localStorage.getItem("alerteutile.sidebar");
-      if (storedSidebar === "collapsed" || storedSidebar === "open") {
-        sidebarCollapsed = storedSidebar === "collapsed";
-      }
-    } catch (_) {
-      // Ignore.
-    }
-    applySidebar(sidebarCollapsed);
     showView(currentView());
     renderProfileCard();
     renderFormCheckboxes();
